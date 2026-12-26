@@ -301,13 +301,13 @@ export function PortalLayout({
   return (
     <div className="min-h-screen flex bg-[#0D0620] text-[#F5F2FF]">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
+      <aside className="no-print hidden lg:block w-64 shrink-0 sticky top-0 h-screen">
         {sidebarContent}
       </aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="no-print fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-black/65 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
           <aside className="relative w-64 max-w-[82vw] h-full z-10">{sidebarContent}</aside>
         </div>

@@ -15,8 +15,10 @@ import {
   MinusCircle,
   History,
   Sparkles,
+  AlertCircle,
+  Send,
 } from 'lucide-react';
-import { PortalLayout, type NavItem } from '../components/PortalLayout';
+import { PortalLayout, type NavItem, type PortalNotificationItem } from '../components/PortalLayout';
 import { Avatar } from '../components/Avatar';
 import { DigitalIdCard } from '../components/DigitalIdCard';
 import { InteractiveTimetable } from '../components/InteractiveTimetable';
@@ -27,16 +29,19 @@ import { db } from '../lib/firebase';
 import { formatNigerianDate } from '../lib/api';
 import {
   DEFAULT_SCHOOL_SETTINGS,
+  makeSafeId,
   markAnnouncementRead,
+  saveDocument,
   subscribeCollection,
   subscribeSchoolSettings,
-  updateDocument,
 } from '../lib/firestore';
 import type {
   AcademicSession,
   Announcement,
   AssignmentCheck,
   AttendanceRecord,
+  IdCardChangeRequest,
+  IdCardUpdateFields,
   SchoolClass,
   SchoolSettings,
   StudentProfile,
@@ -73,8 +78,27 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
   const [scores, setScores] = useState<SubjectScore[]>([]);
   const [comments, setComments] = useState<TermReportComment[]>([]);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [idCardRequests, setIdCardRequests] = useState<IdCardChangeRequest[]>([]);
   const [reportTermId, setReportTermId] = useState<string | null>(null);
   const [editingProfile, setEditingProfile] = useState(false);
+  const [submittingIdReq, setSubmittingIdReq] = useState(false);
+  const [idToast, setIdToast] = useState<string | null>(null);
+  const [idError, setIdError] = useState<string | null>(null);
+  const [idDraft, setIdDraft] = useState<{
+    fullName: string;
+    desiredClassLabel: string;
+    house: string;
+    bloodGroup: string;
+    gender: 'Female' | 'Male';
+    photoUrl: string;
+  }>({
+    fullName: '',
+    desiredClassLabel: '',
+    house: '',
+    bloodGroup: '',
+    gender: 'Female',
+    photoUrl: '',
+  });
 
   function goToTab(tab: string) {
     const next = tab as TabId;
@@ -96,9 +120,13 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
         where('audience', 'in', ['all', 'students', 'students_parents']),
         limit(50),
       ]),
+      subscribeCollection<IdCardChangeRequest>('idCardRequests', setIdCardRequests, [
+        where('requesterUid', '==', fbUser.uid),
+        limit(20),
+      ]),
     ];
     return () => unsubs.forEach((u) => u());
-  }, []);
+  }, [fbUser.uid]);
 
   useEffect(() => {
     const studentId = userAccount.linkedStudentId;
@@ -147,7 +175,13 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
     ]);
   }, [student?.currentClassId]);
 
+  const sortedClasses = useMemo(
+    () => [...classes].sort((a, b) => a.order - b.order),
+    [classes],
+  );
   const currentClass = classes.find((c) => c.id === student?.currentClassId);
+  const liveClassLabel =
+    currentClass?.name || student?.desiredClassLabel || userAccount.desiredClassLabel || '';
   const activeTerm = terms.find((t) => t.id === settings.currentTermId);
   const activeSession = sessions.find((s) => s.id === settings.currentSessionId);
   const classSubjects = useMemo(
@@ -158,9 +192,69 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
     [subjects, student?.section],
   );
 
-  const unreadCount = announcements.filter(
-    (a) => !(a.readByUids || []).includes(fbUser.uid),
-  ).length;
+  const sortedIdRequests = useMemo(
+    () => [...idCardRequests].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)),
+    [idCardRequests],
+  );
+  const pendingIdRequest = useMemo(
+    () => sortedIdRequests.find((r) => r.status === 'pending') || null,
+    [sortedIdRequests],
+  );
+  const latestIdRequest = sortedIdRequests[0] || null;
+  const rejectedIdRequest =
+    !pendingIdRequest && latestIdRequest?.status === 'rejected' ? latestIdRequest : null;
+
+  useEffect(() => {
+    if (!student || editingProfile) return;
+    setIdDraft({
+      fullName: student.fullName || '',
+      desiredClassLabel: liveClassLabel,
+      house: student.house || '',
+      bloodGroup: student.bloodGroup || '',
+      gender: student.gender || 'Female',
+      photoUrl: student.photoUrl || '',
+    });
+  }, [student, liveClassLabel, editingProfile]);
+
+  const unreadNotices = useMemo(
+    () =>
+      announcements
+        .filter((a) => !(a.readByUids || []).includes(fbUser.uid))
+        .sort((a, b) => b.date.localeCompare(a.date)),
+    [announcements, fbUser.uid],
+  );
+  const unreadCount = unreadNotices.length;
+
+  const studentNotifications: PortalNotificationItem[] = useMemo(() => {
+    const items: PortalNotificationItem[] = [];
+    if (rejectedIdRequest) {
+      items.push({
+        id: `idreq-rej-${rejectedIdRequest.id}`,
+        title: 'ID Card Update Rejected',
+        subtitle: rejectedIdRequest.adminNote
+          ? `Admin note: ${rejectedIdRequest.adminNote}`
+          : 'Your requested ID card changes were not approved. Review and resubmit.',
+        category: 'ID Card',
+        timeLabel: rejectedIdRequest.reviewedAt
+          ? formatNigerianDate(rejectedIdRequest.reviewedAt)
+          : undefined,
+        targetTab: 'profile',
+        tone: 'red',
+      });
+    }
+    for (const ann of unreadNotices) {
+      items.push({
+        id: `ann-${ann.id}`,
+        title: ann.title,
+        subtitle: ann.body,
+        category: ann.category || 'Notice',
+        timeLabel: ann.date ? formatNigerianDate(ann.date) : undefined,
+        targetTab: 'notices',
+        tone: ann.category === 'Urgent' ? 'red' : ann.category === 'Academic' ? 'purple' : 'amber',
+      });
+    }
+    return items;
+  }, [rejectedIdRequest, unreadNotices]);
 
   const sortedAssignments = useMemo(
     () => [...assignments].sort((a, b) => b.date.localeCompare(a.date)),
@@ -181,7 +275,7 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
     { id: 'subjects', label: 'Subjects', icon: BookOpen, count: classSubjects.length },
     { id: 'assignments', label: 'Assignment Checks', icon: CheckSquare, count: sortedAssignments.length },
     { id: 'notices', label: 'Notices', icon: Bell, alertCount: unreadCount },
-    { id: 'profile', label: 'Profile & ID Card', icon: IdCard },
+    { id: 'profile', label: 'Profile & ID Card', icon: IdCard, alertCount: rejectedIdRequest ? 1 : 0 },
     { id: 'results', label: 'Results & Reports', icon: FileText },
   ];
 
@@ -192,14 +286,103 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
   const reportSession = sessions.find((s) => s.id === reportTerm?.sessionId);
   const reportComment = comments.find((c) => c.termId === reportTermId);
 
-  async function handlePhotoUploaded(url: string) {
-    if (student) {
-      await updateDocument('students', student.id, { photoUrl: url });
+  function toggleProfileEdit(next: boolean) {
+    setIdError(null);
+    if (next && student) {
+      const base = pendingIdRequest?.proposedChanges || {};
+      setIdDraft({
+        fullName: base.fullName ?? student.fullName ?? '',
+        desiredClassLabel: base.desiredClassLabel ?? liveClassLabel,
+        house: base.house ?? student.house ?? '',
+        bloodGroup: base.bloodGroup ?? student.bloodGroup ?? '',
+        gender: base.gender ?? student.gender ?? 'Female',
+        photoUrl: base.photoUrl ?? student.photoUrl ?? '',
+      });
     }
-    await updateDocument('users', fbUser.uid, {
-      photoUrl: url,
-      updatedAt: new Date().toISOString(),
-    });
+    setEditingProfile(next);
+  }
+
+  function formatChangedFieldLabels(changes: IdCardUpdateFields): string {
+    const labels: string[] = [];
+    if (changes.fullName !== undefined) labels.push('Full Name');
+    if (changes.desiredClassLabel !== undefined) labels.push('Class');
+    if (changes.house !== undefined) labels.push('House');
+    if (changes.bloodGroup !== undefined) labels.push('Blood Group');
+    if (changes.gender !== undefined) labels.push('Gender');
+    if (changes.photoUrl !== undefined) labels.push('Profile Photo');
+    return labels.join(', ');
+  }
+
+  async function handlePhotoUploaded(url: string) {
+    setIdDraft((prev) => ({ ...prev, photoUrl: url }));
+    setIdError(null);
+    setIdToast('New photo ready. Click "Submit for Admin Approval" to send it for review.');
+  }
+
+  async function handleSubmitIdRequest(e: React.FormEvent) {
+    e.preventDefault();
+    if (!student || !editingProfile) return;
+    setIdError(null);
+    setIdToast(null);
+
+    const nextName = idDraft.fullName.trim();
+    const nextClass = idDraft.desiredClassLabel.trim();
+    const nextHouse = idDraft.house.trim();
+    const nextBlood = idDraft.bloodGroup.trim();
+    const nextGender = idDraft.gender;
+    const nextPhoto = idDraft.photoUrl.trim();
+
+    if (!nextName) {
+      setIdError('Full Name cannot be empty.');
+      return;
+    }
+
+    const currentSnapshot: IdCardUpdateFields = {
+      fullName: student.fullName || '',
+      desiredClassLabel: liveClassLabel,
+      house: student.house || '',
+      bloodGroup: student.bloodGroup || '',
+      gender: student.gender || 'Female',
+      photoUrl: student.photoUrl || '',
+    };
+
+    const proposedChanges: IdCardUpdateFields = {};
+    if (nextName !== (student.fullName || '').trim()) proposedChanges.fullName = nextName;
+    if (nextClass !== liveClassLabel.trim()) proposedChanges.desiredClassLabel = nextClass;
+    if (nextHouse !== (student.house || '').trim()) proposedChanges.house = nextHouse;
+    if (nextBlood !== (student.bloodGroup || '').trim()) proposedChanges.bloodGroup = nextBlood;
+    if (nextGender !== (student.gender || 'Female')) proposedChanges.gender = nextGender;
+    if (nextPhoto !== (student.photoUrl || '').trim()) proposedChanges.photoUrl = nextPhoto;
+
+    if (Object.keys(proposedChanges).length === 0) {
+      setIdError('No changes detected. Update at least one field or photo before submitting.');
+      return;
+    }
+
+    setSubmittingIdReq(true);
+    try {
+      const reqId = pendingIdRequest?.id || makeSafeId('idreq');
+      const payload: IdCardChangeRequest = {
+        id: reqId,
+        requesterUid: fbUser.uid,
+        requesterEmail: userAccount.email || fbUser.email || '',
+        requesterRole: 'student',
+        targetId: student.id,
+        idCode: student.studentCode,
+        currentSnapshot,
+        proposedChanges,
+        status: 'pending',
+        submittedAt: new Date().toISOString(),
+      };
+      await saveDocument<IdCardChangeRequest>('idCardRequests', reqId, payload);
+      setEditingProfile(false);
+      setIdToast('Your ID card edits have been submitted and are pending Admin approval.');
+      setTimeout(() => setIdToast(null), 5000);
+    } catch (err) {
+      setIdError(err instanceof Error ? err.message : 'Unable to submit ID card changes.');
+    } finally {
+      setSubmittingIdReq(false);
+    }
   }
 
   return (
@@ -218,7 +401,10 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
       onBackHome={onBackHome}
       canGoBack={navStack.length > 1}
       onGoBack={goBack}
-      unreadNoticesCount={unreadCount}
+      unreadNoticesCount={studentNotifications.length}
+      notifications={studentNotifications}
+      notificationBannerNoun={{ singular: 'notification', plural: 'notifications' }}
+      onOpenNotification={(item) => goToTab(item.targetTab)}
       sidebarCard={{
         title: 'My Timetable',
         subtitle: 'Check your color-coded lessons for today.',
@@ -589,16 +775,77 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
           {activeTab === 'profile' && (
             <div className="space-y-6">
               <div className="flex items-center justify-between gap-3 flex-wrap">
-                <h2 className="text-2xl font-extrabold text-white">Profile &amp; Student ID Card</h2>
+                <div>
+                  <h2 className="text-2xl font-extrabold text-white">Profile &amp; Student ID Card</h2>
+                  <p className="text-xs text-[#B6ADD4] mt-1">
+                    Changes to your ID card details or photo require Admin approval before going live.
+                  </p>
+                </div>
                 <EditGuardBar
                   isEditing={editingProfile}
-                  onToggleEdit={setEditingProfile}
-                  label="Edit Photo"
+                  onToggleEdit={toggleProfileEdit}
+                  label="Edit ID Card"
                 />
               </div>
 
+              {idToast && (
+                <div className="px-4 py-3 rounded-2xl bg-[#2DD487]/15 border border-[#2DD487]/40 text-xs font-semibold text-[#86EFAC] flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  {idToast}
+                </div>
+              )}
+
+              {idError && (
+                <div className="px-4 py-3 rounded-2xl bg-[#EF4444]/15 border border-[#EF4444]/40 text-xs font-semibold text-[#FECACA] flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  {idError}
+                </div>
+              )}
+
+              {pendingIdRequest && (
+                <div className="rounded-2xl bg-[#F5B71A]/12 border border-[#F5B71A]/45 p-4 flex items-start gap-3">
+                  <Clock className="w-5 h-5 text-[#F5B71A] shrink-0 mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-bold text-[#F8C42F]">Pending Admin Approval</span>
+                      <span className="text-[11px] font-mono text-[#E5E0F7]/80">
+                        Submitted {formatNigerianDate(pendingIdRequest.submittedAt)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#E5E0F7] mt-1">
+                      Requested updates:{' '}
+                      <span className="font-semibold text-white">
+                        {formatChangedFieldLabels(pendingIdRequest.proposedChanges)}
+                      </span>
+                      . Your live ID card below keeps showing your previously approved details until reviewed.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {rejectedIdRequest && (
+                <div className="rounded-2xl bg-[#EF4444]/15 border border-[#EF4444]/45 p-4 flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 text-[#FCA5A5] shrink-0 mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-bold text-[#FCA5A5]">ID Card Update Rejected</span>
+                      {rejectedIdRequest.reviewedAt && (
+                        <span className="text-[11px] font-mono text-[#FECACA]/80">
+                          Reviewed {formatNigerianDate(rejectedIdRequest.reviewedAt)}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-[#FECACA] mt-1">
+                      {rejectedIdRequest.adminNote
+                        ? `Reason: ${rejectedIdRequest.adminNote}`
+                        : 'Your last ID card update request was declined. Unlock editing to submit a corrected update.'}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="grid lg:grid-cols-12 gap-6 items-start">
-                <div className="lg:col-span-6">
+                <div className="lg:col-span-6 space-y-3">
                   <DigitalIdCard
                     schoolName={settings.name}
                     roleTitle="Student ID Card"
@@ -620,20 +867,161 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
                       { label: 'Gender', value: student.gender },
                     ]}
                   />
+                  {pendingIdRequest && (
+                    <p className="text-[11px] text-[#F5B71A] px-1">
+                      Currently showing approved live ID card. Pending changes apply after Admin approval.
+                    </p>
+                  )}
                 </div>
 
-                <div className="lg:col-span-6 bg-[#1D1040] border border-[#2F1D63] rounded-3xl p-6 space-y-5">
-                  <h3 className="text-base font-bold text-white">Profile Photo</h3>
-                  <p className="text-xs text-[#B6ADD4]">
-                    {editingProfile
-                      ? 'Choose a clear face photo under 2 MB to update your ID card.'
-                      : 'Click "Edit Photo" above to safely unlock photo changes.'}
-                  </p>
-                  <PhotoUploader
-                    currentUrl={student.photoUrl}
-                    disabled={!editingProfile}
-                    onUploaded={handlePhotoUploaded}
-                  />
+                <form
+                  onSubmit={handleSubmitIdRequest}
+                  className="lg:col-span-6 bg-[#1D1040] border border-[#2F1D63] rounded-3xl p-6 space-y-5"
+                >
+                  <div>
+                    <h3 className="text-base font-bold text-white">Edit ID Card Details &amp; Photo</h3>
+                    <p className="text-xs text-[#B6ADD4] mt-1">
+                      {editingProfile
+                        ? 'Update any fields below and click Submit for Admin Approval.'
+                        : 'Click "Edit ID Card" above to unlock editing.'}
+                    </p>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-3">
+                      <Avatar
+                        name={idDraft.fullName || student.fullName}
+                        src={idDraft.photoUrl || student.photoUrl}
+                        size="md"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <PhotoUploader
+                          currentUrl={idDraft.photoUrl || student.photoUrl}
+                          disabled={!editingProfile || submittingIdReq}
+                          onUploaded={handlePhotoUploaded}
+                        />
+                        {idDraft.photoUrl && idDraft.photoUrl !== (student.photoUrl || '') && (
+                          <p className="text-[11px] text-[#F5B71A] mt-1 font-semibold">
+                            New photo staged (awaiting submission &amp; approval)
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid sm:grid-cols-2 gap-3 pt-2 border-t border-[#2F1D63]">
+                      <div className="sm:col-span-2">
+                        <label className="block text-xs font-semibold text-[#B6ADD4] mb-1">
+                          Full Name
+                        </label>
+                        <input
+                          disabled={!editingProfile || submittingIdReq}
+                          value={idDraft.fullName}
+                          onChange={(e) => setIdDraft((prev) => ({ ...prev, fullName: e.target.value }))}
+                          placeholder="Enter your full name"
+                          className="w-full px-3.5 py-2 text-sm rounded-xl bg-[#0D0620] border border-[#2F1D63] text-white disabled:opacity-50"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#B6ADD4] mb-1">
+                          Class
+                        </label>
+                        <select
+                          disabled={!editingProfile || submittingIdReq}
+                          value={idDraft.desiredClassLabel}
+                          onChange={(e) =>
+                            setIdDraft((prev) => ({ ...prev, desiredClassLabel: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2 text-sm rounded-xl bg-[#0D0620] border border-[#2F1D63] text-white disabled:opacity-50"
+                        >
+                          <option value="">Select class...</option>
+                          {sortedClasses.map((cls) => (
+                            <option key={cls.id} value={cls.name}>
+                              {cls.name}
+                            </option>
+                          ))}
+                          {idDraft.desiredClassLabel &&
+                            !sortedClasses.some((c) => c.name === idDraft.desiredClassLabel) && (
+                              <option value={idDraft.desiredClassLabel}>
+                                {idDraft.desiredClassLabel}
+                              </option>
+                            )}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#B6ADD4] mb-1">
+                          Gender
+                        </label>
+                        <select
+                          disabled={!editingProfile || submittingIdReq}
+                          value={idDraft.gender}
+                          onChange={(e) =>
+                            setIdDraft((prev) => ({
+                              ...prev,
+                              gender: e.target.value as 'Female' | 'Male',
+                            }))
+                          }
+                          className="w-full px-3.5 py-2 text-sm rounded-xl bg-[#0D0620] border border-[#2F1D63] text-white disabled:opacity-50"
+                        >
+                          <option value="Female">Female</option>
+                          <option value="Male">Male</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#B6ADD4] mb-1">
+                          House
+                        </label>
+                        <input
+                          disabled={!editingProfile || submittingIdReq}
+                          value={idDraft.house}
+                          onChange={(e) => setIdDraft((prev) => ({ ...prev, house: e.target.value }))}
+                          placeholder="e.g. Emerald House"
+                          className="w-full px-3.5 py-2 text-sm rounded-xl bg-[#0D0620] border border-[#2F1D63] text-white disabled:opacity-50"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-[#B6ADD4] mb-1">
+                          Blood Group
+                        </label>
+                        <input
+                          disabled={!editingProfile || submittingIdReq}
+                          value={idDraft.bloodGroup}
+                          onChange={(e) =>
+                            setIdDraft((prev) => ({ ...prev, bloodGroup: e.target.value }))
+                          }
+                          placeholder="e.g. O+"
+                          className="w-full px-3.5 py-2 text-sm rounded-xl bg-[#0D0620] border border-[#2F1D63] text-white disabled:opacity-50"
+                        />
+                      </div>
+                    </div>
+
+                    {editingProfile && (
+                      <div className="flex items-center gap-3 pt-2 flex-wrap">
+                        <button
+                          type="submit"
+                          disabled={submittingIdReq}
+                          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#F5B71A] text-[#1D0B44] text-xs font-bold hover:bg-[#F8C42F] disabled:opacity-50"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          {submittingIdReq
+                            ? 'Submitting...'
+                            : pendingIdRequest
+                              ? 'Update Pending Request'
+                              : 'Submit for Admin Approval'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleProfileEdit(false)}
+                          className="px-4 py-2.5 rounded-full bg-[#140A2E] border border-[#2F1D63] text-xs font-semibold text-[#E5E0F7] hover:border-[#7C4DFF]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
 
                   <div className="pt-4 border-t border-[#2F1D63]">
                     <h4 className="text-sm font-bold text-white flex items-center gap-2">
@@ -661,7 +1049,7 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
                       </div>
                     )}
                   </div>
-                </div>
+                </form>
               </div>
             </div>
           )}

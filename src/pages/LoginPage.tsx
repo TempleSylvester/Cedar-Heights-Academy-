@@ -65,6 +65,7 @@ export function LoginPage({
   const [signupPhone, setSignupPhone] = useState('');
   const [signupNote, setSignupNote] = useState('');
   const [passcode, setPasscode] = useState('');
+  const [rememberDevice, setRememberDevice] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -108,13 +109,17 @@ export function LoginPage({
       const user = cred.user;
       const idToken = await user.getIdToken(true);
 
-      // Establish 30-day HttpOnly cookie session (strictly checks Admin allowlist on server!)
+      // Establish cookie session (strictly checks Admin allowlist and 30-day Admin trusted device cookie on server!)
+      let sessionRes: { adminUnlocked?: boolean; trustedDeviceUsed?: boolean } | null = null;
       try {
-        await apiRequest('/api/session/establish', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${idToken}` },
-          body: JSON.stringify({ role }),
-        });
+        sessionRes = await apiRequest<{ adminUnlocked?: boolean; trustedDeviceUsed?: boolean }>(
+          '/api/session/establish',
+          {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${idToken}` },
+            body: JSON.stringify({ role }),
+          },
+        );
       } catch (err) {
         await signOut(auth);
         throw err;
@@ -123,6 +128,10 @@ export function LoginPage({
       if (role === 'admin') {
         // Initialize clean school structure on first real Admin login (no fake data)
         await ensureInitialSchoolStructure().catch(() => {});
+        if (sessionRes?.adminUnlocked) {
+          onAuthComplete('admin');
+          return;
+        }
         setStep('passcode');
         setLoading(false);
         return;
@@ -192,9 +201,10 @@ export function LoginPage({
       await apiRequest('/api/admin-security/verify-passcode', {
         method: 'POST',
         headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
-        body: JSON.stringify({ passcode }),
+        body: JSON.stringify({ passcode, rememberDevice }),
       });
       setPasscode('');
+      setRememberDevice(false);
       onAuthComplete('admin');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Incorrect passcode.');
@@ -450,6 +460,20 @@ export function LoginPage({
                   className="w-full px-4 py-2.5 text-sm bg-[#0D0620] border border-[#2F1D63] rounded-xl text-white placeholder:text-[#7E72A8] focus:border-[#F5B71A]"
                 />
               </div>
+              <label className="flex items-start gap-2.5 cursor-pointer select-none pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={rememberDevice}
+                  onChange={(e) => setRememberDevice(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-[#2F1D63] bg-[#0D0620] text-[#F5B71A] accent-[#F5B71A] focus:ring-[#F5B71A]"
+                />
+                <span className="text-xs leading-relaxed text-[#E5E0F7]">
+                  <span className="font-semibold text-white">Remember this device for 30 days</span>
+                  <span className="block text-[11px] text-[#9D93BF]">
+                    Only use on a private device. Automatically clears on sign-out or passcode change.
+                  </span>
+                </span>
+              </label>
               <button
                 type="submit"
                 disabled={loading}

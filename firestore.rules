@@ -400,5 +400,36 @@ service cloud.firestore {
         && incoming().desiredSection in ['Nursery', 'Primary', 'Secondary']
         && incoming().status == 'pending';
     }
+
+    // ID Card Update Requests — Students & Teachers submit pending edits; ONLY Admin approves or rejects
+    match /idCardRequests/{requestId} {
+      allow get: if isValidSafeKey(requestId) && (
+        isAdmin() || (isApprovedUser() && resource.data.requesterUid == request.auth.uid)
+      );
+      allow list: if isAdmin()
+        || (isApprovedUser() && resource.data.requesterUid == request.auth.uid);
+      allow create: if isValidSafeKey(requestId)
+        && isApprovedUser()
+        && incoming().requesterUid == request.auth.uid
+        && incoming().requesterRole in ['student', 'teacher']
+        && incoming().targetId is string && incoming().targetId.size() >= 1 && incoming().targetId.size() <= 128
+        && incoming().status == 'pending'
+        && incoming().currentSnapshot is map
+        && incoming().proposedChanges is map;
+      allow update: if isValidSafeKey(requestId) && (
+        (isAdmin() && incoming().status in ['approved', 'rejected'])
+        || (
+          isApprovedUser()
+          && existing().requesterUid == request.auth.uid
+          && existing().status == 'pending'
+          && incoming().requesterUid == request.auth.uid
+          && incoming().requesterRole == existing().requesterRole
+          && incoming().targetId == existing().targetId
+          && incoming().status == 'pending'
+          && incoming().proposedChanges is map
+        )
+      );
+      allow delete: if isAdmin() && isValidSafeKey(requestId);
+    }
   }
 }

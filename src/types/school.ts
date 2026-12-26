@@ -325,4 +325,41 @@ export interface AdminSecurityInfo {
   }>;
   primaryAdminEmail: string;
   sessionExpiresAt: string;
+  trustedDevices?: Array<{
+    id: string;
+    deviceLabel: string;
+    email: string;
+    createdAt: string;
+    lastUsedAt: string;
+    expiresAt: string;
+    isCurrent: boolean;
+  }>;
 }
+
+export interface IdCardUpdateFields {
+  fullName?: string;
+  desiredClassLabel?: string;
+  title?: string;
+  phone?: string;
+  house?: string;
+  bloodGroup?: string;
+  gender?: 'Female' | 'Male';
+  photoUrl?: string;
+}
+
+export interface IdCardChangeRequest {
+  id: string;
+  requesterUid: string;
+  requesterEmail: string;
+  requesterRole: 'student' | 'teacher';
+  targetId: string;
+  idCode: string;
+  currentSnapshot: IdCardUpdateFields;
+  proposedChanges: IdCardUpdateFields;
+  status: 'pending' | 'approved' | 'rejected';
+  adminNote?: string;
+  submittedAt: string;
+  reviewedAt?: string;
+  reviewedByUid?: string;
+}
+

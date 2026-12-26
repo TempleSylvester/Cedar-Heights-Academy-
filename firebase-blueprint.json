@@ -252,6 +252,24 @@
         "status": { "type": "string", "enum": ["pending", "reviewing", "approved", "declined"] }
       },
       "required": ["childName", "desiredSection", "parentName", "parentEmail", "parentPhone", "status"]
+    },
+    "IdCardChangeRequest": {
+      "title": "ID Card Change Request",
+      "description": "Pending student or teacher ID card edit awaiting Admin approval before going live.",
+      "type": "object",
+      "properties": {
+        "requesterUid": { "type": "string", "maxLength": 128 },
+        "requesterEmail": { "type": "string", "maxLength": 160 },
+        "requesterRole": { "type": "string", "enum": ["student", "teacher"] },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "idCode": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "submittedAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "reviewedByUid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["requesterUid", "requesterRole", "targetId", "status", "submittedAt"]
     }
   },
   "firestore": {
@@ -270,6 +288,7 @@
     "/scores/{scoreId}": { "schema": { "$ref": "#/entities/SubjectScore" }, "description": "Student assessment scores with admin-approve-only workflow" },
     "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Targeted notices and announcements" },
     "/payments/{paymentId}": { "schema": { "$ref": "#/entities/FeePayment" }, "description": "Manual fee receipts" },
-    "/admissions/{admissionId}": { "schema": { "$ref": "#/entities/AdmissionEnquiry" }, "description": "Public admissions enquiries" }
+    "/admissions/{admissionId}": { "schema": { "$ref": "#/entities/AdmissionEnquiry" }, "description": "Public admissions enquiries" },
+    "/idCardRequests/{requestId}": { "schema": { "$ref": "#/entities/IdCardChangeRequest" }, "description": "Pending student and teacher ID card edit requests awaiting Admin approval" }
   }
 }

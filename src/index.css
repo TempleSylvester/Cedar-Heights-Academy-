@@ -96,25 +96,147 @@
   animation: gentlePulse 2.2s infinite;
 }
 
+@page {
+  size: auto;
+  margin: 12mm;
+}
+
 @media print {
+  html,
   body {
     background: #FFFFFF !important;
     color: #18181B !important;
+    color-scheme: light !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
+
   .no-print {
     display: none !important;
   }
+
   .print-only {
     display: block !important;
   }
+
+  .print-only-flex {
+    display: flex !important;
+  }
+
+  /* Modal print mode (Report Card, Fee Receipt): hide entire app shell so zero backdrop or clipping occurs */
+  body.has-print-modal > #root {
+    display: none !important;
+  }
+
+  body.has-print-modal > .print-modal-portal {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
+    overflow: visible !important;
+  }
+
+  .print-modal-backdrop {
+    position: static !important;
+    inset: auto !important;
+    background: #FFFFFF !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .print-modal-shell {
+    position: static !important;
+    max-width: none !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #FFFFFF !important;
+    overflow: visible !important;
+  }
+
+  /* Inline Digital ID Card print mode: hide everything except the active card */
+  body.has-print-card * {
+    visibility: hidden !important;
+  }
+
+  body.has-print-card [data-printing-card="true"],
+  body.has-print-card [data-printing-card="true"] * {
+    visibility: visible !important;
+  }
+
+  body.has-print-card [data-printing-card="true"] {
+    position: fixed !important;
+    top: 24px !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    width: 420px !important;
+    max-width: 92vw !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   .print-sheet {
     background: #FFFFFF !important;
     color: #18181B !important;
     box-shadow: none !important;
     border: 1px solid #D4D4D8 !important;
-    margin: 0 !important;
+    border-radius: 10px !important;
+    margin: 0 auto !important;
     padding: 20px !important;
     width: 100% !important;
     max-width: none !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .print-sheet-receipt {
+    max-width: 480px !important;
+  }
+
+  .print-scroll-reset {
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+  }
+
+  .print-sheet table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  .print-sheet thead {
+    display: table-header-group !important;
+  }
+
+  .print-sheet tr,
+  .print-keep-together {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .print-sheet th,
+  .print-sheet td {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }

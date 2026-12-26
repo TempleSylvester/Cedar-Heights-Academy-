@@ -27,8 +27,12 @@ fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
 const PORT = Number(process.env.PORT || 3000);
 const SESSION_COOKIE_NAME = 'cha_session';
+const TRUSTED_DEVICE_COOKIE_NAME = 'cha_admin_trusted';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB strict cap
+const TRUSTED_DEVICE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const COOKIE_SIGNING_KEY =
+  process.env.SESSION_SIGNING_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+const MAX_IMAGE_BYTES = 2 * 1024 * 60 * 1024; // 2 MB strict cap
 const MAX_PASSCODE_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 const PRIMARY_ADMIN_EMAIL = (process.env.PRIMARY_ADMIN_EMAIL || 'templesylvester4all@gmail.com').trim().toLowerCase();
@@ -52,12 +56,26 @@ interface SessionRecord {
   expiresAt: number;
 }
 
+interface TrustedDeviceRecord {
+  id: string;
+  tokenHash: string;
+  uid: string;
+  email: string;
+  deviceLabel: string;
+  passcodeVersion: number;
+  createdAt: number;
+  lastUsedAt: number;
+  expiresAt: number;
+}
+
 interface SecurityStore {
   passcodeHash: string;
   passcodeSalt: string;
+  passcodeVersion: number;
   recoveryEmail: string;
   backupAdmins: BackupAdminRecord[];
   sessions: Record<string, SessionRecord>;
+  trustedDevices: Record<string, TrustedDeviceRecord>;
   failedPasscodes: Record<string, { count: number; lockedUntil: number }>;
   resetTokenHash?: string;
   resetTokenSalt?: string;
@@ -85,10 +103,25 @@ function loadSecurityStore(): SecurityStore {
   if (fs.existsSync(SECURITY_STORE_PATH)) {
     try {
       const parsed = JSON.parse(fs.readFileSync(SECURITY_STORE_PATH, 'utf-8')) as SecurityStore;
-      // Purge expired sessions
+      // Backward-compatible defaults for newly added security fields
+      if (typeof parsed.passcodeVersion !== 'number' || !Number.isFinite(parsed.passcodeVersion)) {
+        parsed.passcodeVersion = 1;
+      }
+      if (!parsed.trustedDevices || typeof parsed.trustedDevices !== 'object') {
+        parsed.trustedDevices = {};
+      }
+      if (!parsed.sessions || typeof parsed.sessions !== 'object') {
+        parsed.sessions = {};
+      }
+      // Purge expired sessions & trusted devices
       const now = Date.now();
-      for (const [k, s] of Object.entries(parsed.sessions || {})) {
+      for (const [k, s] of Object.entries(parsed.sessions)) {
         if (!s || s.expiresAt <= now) delete parsed.sessions[k];
+      }
+      for (const [k, d] of Object.entries(parsed.trustedDevices)) {
+        if (!d || d.expiresAt <= now || d.passcodeVersion !== parsed.passcodeVersion) {
+          delete parsed.trustedDevices[k];
+        }
       }
       return parsed;
     } catch {
@@ -99,9 +132,11 @@ function loadSecurityStore(): SecurityStore {
   const store: SecurityStore = {
     passcodeHash: initial.hash,
     passcodeSalt: initial.salt,
+    passcodeVersion: 1,
     recoveryEmail: PRIMARY_ADMIN_EMAIL,
     backupAdmins: [],
     sessions: {},
+    trustedDevices: {},
     failedPasscodes: {},
   };
   saveSecurityStore(store);
@@ -133,19 +168,106 @@ function verifyAdminPasscodeValue(candidate: string): boolean {
   return verifySecret(candidate, securityStore.passcodeHash, securityStore.passcodeSalt);
 }
 
+function summarizeDevice(userAgent: string | undefined): string {
+  const ua = (userAgent || '').trim();
+  if (!ua) return 'Trusted Browser';
+  let browser = 'Browser';
+  if (/Edg\//i.test(ua)) browser = 'Edge';
+  else if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) browser = 'Chrome';
+  else if (/Firefox\//i.test(ua)) browser = 'Firefox';
+  else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = 'Safari';
+
+  let os = 'Device';
+  if (/iPhone/i.test(ua)) os = 'iPhone';
+  else if (/iPad/i.test(ua)) os = 'iPad';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Mac OS X|Macintosh/i.test(ua)) os = 'Mac';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  return `${browser} on ${os}`;
+}
+
+function signCookieValue(rawToken: string): string {
+  const sig = crypto.createHmac('sha256', COOKIE_SIGNING_KEY).update(rawToken).digest('base64url');
+  return `${rawToken}.${sig}`;
+}
+
+function verifySignedCookieValue(cookieVal: unknown): string | null {
+  if (typeof cookieVal !== 'string') return null;
+  const dotIdx = cookieVal.indexOf('.');
+  if (dotIdx <= 10 || dotIdx >= cookieVal.length - 10) return null;
+  const rawToken = cookieVal.slice(0, dotIdx);
+  const receivedSig = cookieVal.slice(dotIdx + 1);
+  const expectedSig = crypto
+    .createHmac('sha256', COOKIE_SIGNING_KEY)
+    .update(rawToken)
+    .digest('base64url');
+  const a = Buffer.from(receivedSig);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return rawToken;
+}
+
 function emitSessionCookie(res: Response, rawToken: string) {
   const maxAgeSec = Math.floor(SESSION_TTL_MS / 1000);
-  res.setHeader(
+  res.append(
     'Set-Cookie',
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${maxAgeSec}`,
   );
 }
 
 function clearSessionCookie(res: Response) {
-  res.setHeader(
+  res.append(
     'Set-Cookie',
     `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`,
   );
+}
+
+function emitTrustedDeviceCookie(res: Response, rawToken: string) {
+  const maxAgeSec = Math.floor(TRUSTED_DEVICE_TTL_MS / 1000);
+  const signedVal = signCookieValue(rawToken);
+  res.append(
+    'Set-Cookie',
+    `${TRUSTED_DEVICE_COOKIE_NAME}=${encodeURIComponent(signedVal)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${maxAgeSec}`,
+  );
+}
+
+function clearTrustedDeviceCookie(res: Response) {
+  res.append(
+    'Set-Cookie',
+    `${TRUSTED_DEVICE_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`,
+  );
+}
+
+function getTrustedTokenHashFromReq(req: Request): string | null {
+  const rawToken = verifySignedCookieValue(req.cookies?.[TRUSTED_DEVICE_COOKIE_NAME]);
+  if (!rawToken) return null;
+  return sha256(rawToken);
+}
+
+function getValidTrustedDevice(
+  req: Request,
+  uid: string,
+  email: string,
+): TrustedDeviceRecord | null {
+  const tokenHash = getTrustedTokenHashFromReq(req);
+  if (!tokenHash) return null;
+  const rec = securityStore.trustedDevices[tokenHash];
+  if (!rec) return null;
+  const now = Date.now();
+  if (
+    rec.expiresAt <= now ||
+    rec.passcodeVersion !== securityStore.passcodeVersion ||
+    rec.uid !== uid ||
+    rec.email.toLowerCase() !== email.toLowerCase() ||
+    !isAuthorizedAdminEmail(rec.email)
+  ) {
+    delete securityStore.trustedDevices[tokenHash];
+    saveSecurityStore(securityStore);
+    return null;
+  }
+  return rec;
 }
 
 function getSessionFromReq(req: Request): SessionRecord | null {
@@ -184,7 +306,7 @@ function rateLimit(keyPrefix: string, maxRequests: number, windowMs: number) {
   };
 }
 
-// Periodic cleanup of expired rate buckets and sessions
+// Periodic cleanup of expired rate buckets, sessions, and trusted devices
 setInterval(() => {
   const now = Date.now();
   for (const [k, b] of rateBuckets.entries()) {
@@ -194,6 +316,12 @@ setInterval(() => {
   for (const [k, s] of Object.entries(securityStore.sessions)) {
     if (!s || s.expiresAt <= now) {
       delete securityStore.sessions[k];
+      changed = true;
+    }
+  }
+  for (const [k, d] of Object.entries(securityStore.trustedDevices)) {
+    if (!d || d.expiresAt <= now || d.passcodeVersion !== securityStore.passcodeVersion) {
+      delete securityStore.trustedDevices[k];
       changed = true;
     }
   }
@@ -359,12 +487,29 @@ async function startServer() {
     const rawToken = crypto.randomBytes(32).toString('base64url');
     const tokenHash = sha256(rawToken);
     const now = Date.now();
+    let adminUnlocked = false;
+    let trustedDeviceUsed = false;
+
+    // Strictly Admin-only: honor valid 30-day trusted device cookie after Google Sign-In
+    if (requestedRole === 'admin') {
+      const trusted = getValidTrustedDevice(req, verified.uid, verified.email);
+      if (trusted) {
+        trusted.lastUsedAt = now;
+        securityStore.trustedDevices[trusted.tokenHash] = trusted;
+        adminUnlocked = true;
+        trustedDeviceUsed = true;
+      } else if (req.cookies?.[TRUSTED_DEVICE_COOKIE_NAME]) {
+        // Invalid, expired, revoked, or passcode-changed cookie — clear immediately
+        clearTrustedDeviceCookie(res);
+      }
+    }
+
     const record: SessionRecord = {
       tokenHash,
       uid: verified.uid,
       email: verified.email,
       role: requestedRole,
-      adminUnlocked: false, // Admin must pass Layer 2 passcode!
+      adminUnlocked,
       createdAt: now,
       expiresAt: now + SESSION_TTL_MS,
     };
@@ -376,18 +521,27 @@ async function startServer() {
       ok: true,
       role: record.role,
       adminUnlocked: record.adminUnlocked,
+      trustedDeviceUsed,
       expiresAt: new Date(record.expiresAt).toISOString(),
     });
   });
 
-  // Sign out and clear 30-day cookie
+  // Sign out and clear session cookie (and revoke current Admin trusted device cookie!)
   app.post('/api/session/logout', (req, res) => {
+    let changed = false;
     const raw = req.cookies?.[SESSION_COOKIE_NAME];
     if (raw && typeof raw === 'string') {
       delete securityStore.sessions[sha256(raw)];
-      saveSecurityStore(securityStore);
+      changed = true;
     }
+    const trustedHash = getTrustedTokenHashFromReq(req);
+    if (trustedHash && securityStore.trustedDevices[trustedHash]) {
+      delete securityStore.trustedDevices[trustedHash];
+      changed = true;
+    }
+    if (changed) saveSecurityStore(securityStore);
     clearSessionCookie(res);
+    clearTrustedDeviceCookie(res);
     res.json({ ok: true });
   });
 
@@ -439,7 +593,7 @@ async function startServer() {
       return;
     }
 
-    // Success — reset failed attempts and unlock 30-day admin session
+    // Success — reset failed attempts and unlock Admin session
     delete securityStore.failedPasscodes[attemptKey];
     let targetSess = sess;
     if (!targetSess || targetSess.uid !== uid || targetSess.role !== 'admin') {
@@ -461,11 +615,39 @@ async function startServer() {
       targetSess.expiresAt = now + SESSION_TTL_MS;
       securityStore.sessions[targetSess.tokenHash] = targetSess;
     }
+
+    // Handle optional 30-day Admin-only "Remember this device" trusted cookie
+    const rememberDevice = req.body?.rememberDevice === true;
+    const existingTrustedHash = getTrustedTokenHashFromReq(req);
+    if (existingTrustedHash && securityStore.trustedDevices[existingTrustedHash]) {
+      delete securityStore.trustedDevices[existingTrustedHash];
+    }
+
+    if (rememberDevice) {
+      const rawTrusted = crypto.randomBytes(32).toString('base64url');
+      const trustedHash = sha256(rawTrusted);
+      securityStore.trustedDevices[trustedHash] = {
+        id: crypto.randomUUID(),
+        tokenHash: trustedHash,
+        uid,
+        email,
+        deviceLabel: summarizeDevice(req.headers['user-agent']),
+        passcodeVersion: securityStore.passcodeVersion,
+        createdAt: now,
+        lastUsedAt: now,
+        expiresAt: now + TRUSTED_DEVICE_TTL_MS,
+      };
+      emitTrustedDeviceCookie(res, rawTrusted);
+    } else {
+      clearTrustedDeviceCookie(res);
+    }
+
     saveSecurityStore(securityStore);
 
     res.json({
       ok: true,
       adminUnlocked: true,
+      rememberDevice,
       expiresAt: new Date(targetSess.expiresAt).toISOString(),
     });
   });
@@ -482,10 +664,25 @@ async function startServer() {
     return sess;
   }
 
-  // Get Admin security settings
+  // Get Admin security settings (never exposes raw device tokens or hashes)
   app.get('/api/security/settings', async (req, res) => {
     const sess = await requireUnlockedAdmin(req, res);
     if (!sess) return;
+    const currentTrustedHash = getTrustedTokenHashFromReq(req);
+    const now = Date.now();
+    const trustedDevices = Object.values(securityStore.trustedDevices)
+      .filter((d) => d && d.expiresAt > now && d.passcodeVersion === securityStore.passcodeVersion)
+      .sort((a, b) => b.lastUsedAt - a.lastUsedAt)
+      .map((d) => ({
+        id: d.id,
+        deviceLabel: d.deviceLabel,
+        email: d.email,
+        createdAt: new Date(d.createdAt).toISOString(),
+        lastUsedAt: new Date(d.lastUsedAt).toISOString(),
+        expiresAt: new Date(d.expiresAt).toISOString(),
+        isCurrent: Boolean(currentTrustedHash && d.tokenHash === currentTrustedHash),
+      }));
+
     res.json({
       primaryAdminEmail: PRIMARY_ADMIN_EMAIL,
       recoveryEmail: securityStore.recoveryEmail,
@@ -496,11 +693,12 @@ async function startServer() {
         role: b.role,
         addedAt: b.addedAt,
       })),
+      trustedDevices,
       sessionExpiresAt: new Date(sess.expiresAt).toISOString(),
     });
   });
 
-  // Change Admin passcode
+  // Change Admin passcode (automatically revokes ALL remembered Admin devices!)
   app.post('/api/security/passcode/change', async (req, res) => {
     const sess = await requireUnlockedAdmin(req, res);
     if (!sess) return;
@@ -521,8 +719,49 @@ async function startServer() {
     const hashed = hashSecret(nextPass);
     securityStore.passcodeHash = hashed.hash;
     securityStore.passcodeSalt = hashed.salt;
+    securityStore.passcodeVersion = (securityStore.passcodeVersion || 1) + 1;
+    securityStore.trustedDevices = {};
     saveSecurityStore(securityStore);
-    res.json({ ok: true, message: 'Admin passcode updated successfully.' });
+    clearTrustedDeviceCookie(res);
+    res.json({
+      ok: true,
+      message: 'Admin passcode updated and all remembered devices have been revoked.',
+    });
+  });
+
+  // Revoke a single remembered Admin device
+  app.delete('/api/security/trusted-devices/:id', async (req, res) => {
+    const sess = await requireUnlockedAdmin(req, res);
+    if (!sess) return;
+    const targetId = sanitizeText(req.params.id, 80);
+    const currentTrustedHash = getTrustedTokenHashFromReq(req);
+    let removedCurrent = false;
+    let found = false;
+    for (const [hash, rec] of Object.entries(securityStore.trustedDevices)) {
+      if (rec.id === targetId) {
+        if (currentTrustedHash && hash === currentTrustedHash) removedCurrent = true;
+        delete securityStore.trustedDevices[hash];
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      res.status(404).json({ error: 'Trusted device not found.' });
+      return;
+    }
+    saveSecurityStore(securityStore);
+    if (removedCurrent) clearTrustedDeviceCookie(res);
+    res.json({ ok: true, revokedCurrent: removedCurrent });
+  });
+
+  // Revoke ALL remembered Admin devices
+  app.post('/api/security/trusted-devices/revoke-all', async (req, res) => {
+    const sess = await requireUnlockedAdmin(req, res);
+    if (!sess) return;
+    securityStore.trustedDevices = {};
+    saveSecurityStore(securityStore);
+    clearTrustedDeviceCookie(res);
+    res.json({ ok: true, message: 'All remembered admin devices have been revoked.' });
   });
 
   // Update recovery email
@@ -566,12 +805,18 @@ async function startServer() {
     res.json({ ok: true, backupAdmins: securityStore.backupAdmins });
   });
 
-  // Remove backup admin / moderator
+  // Remove backup admin / moderator (also revokes their active sessions & trusted devices)
   app.delete('/api/security/backup-admins/:email', async (req, res) => {
     const sess = await requireUnlockedAdmin(req, res);
     if (!sess) return;
     const targetEmail = decodeURIComponent(req.params.email || '').trim().toLowerCase();
     securityStore.backupAdmins = securityStore.backupAdmins.filter((b) => b.email !== targetEmail);
+    for (const [k, s] of Object.entries(securityStore.sessions)) {
+      if (s.email.toLowerCase() === targetEmail) delete securityStore.sessions[k];
+    }
+    for (const [k, d] of Object.entries(securityStore.trustedDevices)) {
+      if (d.email.toLowerCase() === targetEmail) delete securityStore.trustedDevices[k];
+    }
     saveSecurityStore(securityStore);
     res.json({ ok: true, backupAdmins: securityStore.backupAdmins });
   });

@@ -1,6 +1,8 @@
+import { useRef } from 'react';
 import { Printer, ShieldCheck } from 'lucide-react';
 import { SchoolCrest } from './SchoolCrest';
 import { Avatar } from './Avatar';
+import { triggerPrint } from './PrintPortal';
 
 interface DigitalIdCardProps {
   schoolName: string;
@@ -21,9 +23,25 @@ export function DigitalIdCard({
   details,
   status = 'Active',
 }: DigitalIdCardProps) {
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  function handlePrintCard() {
+    if (cardRef.current) {
+      cardRef.current.setAttribute('data-printing-card', 'true');
+    }
+    document.body.classList.add('has-print-card');
+    const safeName = `${schoolName}-${roleTitle}-${fullName}`
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    triggerPrint(safeName);
+  }
+
   return (
     <div className="space-y-3">
-      <div className="print-sheet relative overflow-hidden rounded-3xl border border-[#F5B71A]/35 bg-gradient-to-br from-[#28115B] via-[#1D1040] to-[#12082A] p-6 shadow-2xl max-w-[440px] w-full">
+      <div
+        ref={cardRef}
+        className="relative overflow-hidden rounded-3xl border border-[#F5B71A]/35 bg-gradient-to-br from-[#28115B] via-[#1D1040] to-[#12082A] p-6 shadow-2xl max-w-[440px] w-full print-keep-together"
+      >
         {/* Decorative gold accent bar */}
         <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-[#F5B71A] via-[#F8C42F] to-[#E02E8C]" />
 
@@ -86,7 +104,7 @@ export function DigitalIdCard({
 
       <button
         type="button"
-        onClick={() => window.print()}
+        onClick={handlePrintCard}
         className="no-print inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#1D1040] border border-[#2F1D63] text-xs font-semibold text-white hover:border-[#F5B71A] transition-colors"
       >
         <Printer className="w-3.5 h-3.5 text-[#F5B71A]" />
