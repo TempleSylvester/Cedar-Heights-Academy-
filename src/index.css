@@ -1,0 +1,120 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Official Cedar Heights Dark Theme — Royal Purple & Sunshine Gold */
+  --color-obsidian: #0D0620;
+  --color-midnight: #140A2E;
+  --color-surface: #1D1040;
+  --color-surface-hover: #271556;
+  --color-border-dark: #2F1D63;
+  --color-purple: #5E2FD6;
+  --color-purple-bright: #7C4DFF;
+  --color-purple-deep: #28115B;
+  --color-gold: #F5B71A;
+  --color-gold-bright: #F8C42F;
+  --color-berry: #E02E8C;
+  --color-alert-red: #EF4444;
+  --color-mint: #2DD487;
+  --color-ink: #F5F2FF;
+  --color-muted: #B6ADD4;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    color-scheme: dark;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: #0D0620;
+    color: #F5F2FF;
+  }
+
+  body {
+    background-color: #0D0620;
+    color: #F5F2FF;
+    overflow-x: clip;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #F5B71A;
+    outline-offset: 2px;
+  }
+
+  input,
+  select,
+  textarea {
+    color-scheme: dark;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.brand-hero-gradient {
+  background: linear-gradient(135deg, #4B1FA6 0%, #6D3DF2 55%, #8A5CFF 100%);
+}
+
+.brand-dark-card {
+  background: linear-gradient(160deg, #1D1040 0%, #160C33 100%);
+}
+
+@keyframes timetableFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-timetable-in {
+  animation: timetableFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes gentlePulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(239, 68, 68, 0);
+  }
+}
+
+.badge-pulse {
+  animation: gentlePulse 2.2s infinite;
+}
+
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #18181B !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-sheet {
+    background: #FFFFFF !important;
+    color: #18181B !important;
+    box-shadow: none !important;
+    border: 1px solid #D4D4D8 !important;
+    margin: 0 !important;
+    padding: 20px !important;
+    width: 100% !important;
+    max-width: none !important;
+  }
+}

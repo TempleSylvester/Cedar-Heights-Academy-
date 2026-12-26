@@ -1,0 +1,275 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "User Account",
+      "description": "Authenticated user account synced with Google Sign-In and subject to admin approval for non-admin roles.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin", "teacher", "student", "parent"] },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "declined", "suspended"] },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "linkedStudentId": { "type": "string", "maxLength": 128 },
+        "linkedStaffId": { "type": "string", "maxLength": 128 },
+        "linkedParentId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "approvalStatus", "fullName"]
+    },
+    "AdminAllowlistEntry": {
+      "title": "Authorized Admin Entry",
+      "description": "Pre-authorized Google email allowed to access the Admin portal with second-factor passcode.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["primary", "backup_admin", "moderator"] },
+        "addedBy": { "type": "string", "maxLength": 128 },
+        "label": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "addedBy"]
+    },
+    "SchoolSettings": {
+      "title": "School Settings",
+      "description": "School profile, active session/term, and configurable assessment weights.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "motto": { "type": "string", "maxLength": 160 },
+        "tagline": { "type": "string", "maxLength": 300 },
+        "address": { "type": "string", "maxLength": 240 },
+        "city": { "type": "string", "maxLength": 80 },
+        "state": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "principalName": { "type": "string", "maxLength": 120 },
+        "currentSessionId": { "type": "string", "maxLength": 128 },
+        "currentTermId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "currentSessionId", "currentTermId"]
+    },
+    "AcademicSession": {
+      "title": "Academic Session",
+      "description": "School year session (e.g., 2025/2026).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 40 },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["upcoming", "active", "completed"] }
+      },
+      "required": ["name", "startDate", "endDate", "status"]
+    },
+    "Term": {
+      "title": "Academic Term",
+      "description": "School term with automatic end-date lock.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 40 },
+        "resumptionDate": { "type": "string", "maxLength": 20 },
+        "closingDate": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["open", "closed", "locked"] }
+      },
+      "required": ["sessionId", "name", "resumptionDate", "closingDate", "status"]
+    },
+    "SchoolClass": {
+      "title": "School Class",
+      "description": "Class arm such as Primary 3A or JSS 1B.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 60 },
+        "section": { "type": "string", "enum": ["Nursery", "Primary", "Secondary"] },
+        "order": { "type": "number" },
+        "room": { "type": "string", "maxLength": 60 },
+        "classTeacherId": { "type": "string", "maxLength": 128 },
+        "nextClassId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["name", "section", "order"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Dynamic subject list managed by Admin.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "code": { "type": "string", "maxLength": 20 },
+        "active": { "type": "boolean" }
+      },
+      "required": ["name", "code", "active"]
+    },
+    "StudentRecord": {
+      "title": "Student Record",
+      "description": "Permanent student record with enrollment history.",
+      "type": "object",
+      "properties": {
+        "studentCode": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["Female", "Male"] },
+        "dateOfBirth": { "type": "string", "maxLength": 20 },
+        "currentClassId": { "type": "string", "maxLength": 128 },
+        "section": { "type": "string", "enum": ["Nursery", "Primary", "Secondary"] },
+        "house": { "type": "string", "maxLength": 60 },
+        "bloodGroup": { "type": "string", "maxLength": 12 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "authUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "transferred", "withdrawn", "graduated"] }
+      },
+      "required": ["studentCode", "fullName", "currentClassId", "section", "status"]
+    },
+    "StaffRecord": {
+      "title": "Staff Record",
+      "description": "Teacher and staff private profile.",
+      "type": "object",
+      "properties": {
+        "staffCode": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 80 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "assignedClassId": { "type": "string", "maxLength": 128 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "authUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "suspended"] }
+      },
+      "required": ["staffCode", "fullName", "status"]
+    },
+    "TeacherCard": {
+      "title": "Linked Teacher Card",
+      "description": "Minimal public-to-parents teacher contact card (photo, name, phone only).",
+      "type": "object",
+      "properties": {
+        "staffId": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "assignedClassId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["staffId", "fullName"]
+    },
+    "TimetableSlot": {
+      "title": "Timetable Slot",
+      "description": "Color-coded class timetable period controlled exclusively by Admin.",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string", "maxLength": 128 },
+        "day": { "type": "string", "enum": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"] },
+        "startTime": { "type": "string", "maxLength": 16 },
+        "endTime": { "type": "string", "maxLength": 16 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "room": { "type": "string", "maxLength": 60 }
+      },
+      "required": ["classId", "day", "startTime", "endTime", "subjectName"]
+    },
+    "AssignmentCheck": {
+      "title": "Physical Assignment Check",
+      "description": "Simple completion status for physical assignments handed out in class.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["completed", "not_completed", "pending", "missing"] },
+        "markedByStaffId": { "type": "string", "maxLength": 128 },
+        "markedByName": { "type": "string", "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 240 }
+      },
+      "required": ["studentId", "classId", "date", "status"]
+    },
+    "SubjectScore": {
+      "title": "Subject Score",
+      "description": "Dynamic CA/Exam score uploaded by teacher and approved (never edited) by Admin.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128 },
+        "classId": { "type": "string", "maxLength": 128 },
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "termId": { "type": "string", "maxLength": 128 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "total": { "type": "number" },
+        "grade": { "type": "string", "maxLength": 8 },
+        "status": { "type": "string", "enum": ["draft", "submitted", "returned", "published", "locked"] },
+        "teacherId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["studentId", "classId", "sessionId", "termId", "subjectId", "total", "status"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Targeted notice for students, parents, teachers, or everyone.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 2000 },
+        "date": { "type": "string", "maxLength": 30 },
+        "audience": { "type": "string", "enum": ["all", "students", "parents", "teachers", "students_parents"] },
+        "category": { "type": "string", "enum": ["Notice", "Academic", "Event", "Urgent"] },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "authorUid": { "type": "string", "maxLength": 128 },
+        "authorRole": { "type": "string", "enum": ["admin", "teacher"] }
+      },
+      "required": ["title", "body", "audience", "category", "authorUid"]
+    },
+    "FeePayment": {
+      "title": "Fee Payment Receipt",
+      "description": "Manual fee receipt recorded by Admin with free-form fee amount.",
+      "type": "object",
+      "properties": {
+        "receiptNumber": { "type": "string", "maxLength": 40 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentCode": { "type": "string", "maxLength": 40 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "className": { "type": "string", "maxLength": 60 },
+        "feeLabel": { "type": "string", "maxLength": 120 },
+        "amountPaid": { "type": "number" },
+        "paymentDate": { "type": "string", "maxLength": 20 },
+        "method": { "type": "string", "enum": ["Bank Transfer", "Cash", "POS Terminal", "Cheque"] },
+        "reference": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["receiptNumber", "studentId", "feeLabel", "amountPaid", "paymentDate", "method"]
+    },
+    "AdmissionEnquiry": {
+      "title": "Admissions Enquiry",
+      "description": "Public admissions enquiry awaiting Admin review.",
+      "type": "object",
+      "properties": {
+        "referenceCode": { "type": "string", "maxLength": 40 },
+        "childName": { "type": "string", "maxLength": 120 },
+        "desiredSection": { "type": "string", "enum": ["Nursery", "Primary", "Secondary"] },
+        "desiredClass": { "type": "string", "maxLength": 60 },
+        "parentName": { "type": "string", "maxLength": 120 },
+        "parentEmail": { "type": "string", "maxLength": 160 },
+        "parentPhone": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pending", "reviewing", "approved", "declined"] }
+      },
+      "required": ["childName", "desiredSection", "parentName", "parentEmail", "parentPhone", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": { "$ref": "#/entities/UserAccount" }, "description": "User account profiles with approval workflow" },
+    "/adminAllowlist/{emailKey}": { "schema": { "$ref": "#/entities/AdminAllowlistEntry" }, "description": "Pre-authorized admin and moderator emails" },
+    "/settings/{docId}": { "schema": { "$ref": "#/entities/SchoolSettings" }, "description": "Public school profile and active session/term configuration" },
+    "/sessions/{sessionId}": { "schema": { "$ref": "#/entities/AcademicSession" }, "description": "Academic sessions" },
+    "/terms/{termId}": { "schema": { "$ref": "#/entities/Term" }, "description": "Academic terms with auto-lock on closingDate" },
+    "/classes/{classId}": { "schema": { "$ref": "#/entities/SchoolClass" }, "description": "School classes and teacher assignments" },
+    "/subjects/{subjectId}": { "schema": { "$ref": "#/entities/Subject" }, "description": "Dynamic subjects" },
+    "/students/{studentId}": { "schema": { "$ref": "#/entities/StudentRecord" }, "description": "Student profiles and enrollment history" },
+    "/staff/{staffId}": { "schema": { "$ref": "#/entities/StaffRecord" }, "description": "Staff private records" },
+    "/teacherCards/{staffId}": { "schema": { "$ref": "#/entities/TeacherCard" }, "description": "Basic teacher contact card visible to parents" },
+    "/timetable/{slotId}": { "schema": { "$ref": "#/entities/TimetableSlot" }, "description": "Class timetable slots managed exclusively by Admin" },
+    "/assignmentChecks/{checkId}": { "schema": { "$ref": "#/entities/AssignmentCheck" }, "description": "Physical assignment completion checks" },
+    "/scores/{scoreId}": { "schema": { "$ref": "#/entities/SubjectScore" }, "description": "Student assessment scores with admin-approve-only workflow" },
+    "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Targeted notices and announcements" },
+    "/payments/{paymentId}": { "schema": { "$ref": "#/entities/FeePayment" }, "description": "Manual fee receipts" },
+    "/admissions/{admissionId}": { "schema": { "$ref": "#/entities/AdmissionEnquiry" }, "description": "Public admissions enquiries" }
+  }
+}

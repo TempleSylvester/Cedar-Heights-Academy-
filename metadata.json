@@ -1,0 +1,6 @@
+{
+  "name": "Cedar Heights Academy",
+  "description": "A connected Nigerian school management system presentation demo featuring a public school website and Student, Staff, Parent, and Admin portals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

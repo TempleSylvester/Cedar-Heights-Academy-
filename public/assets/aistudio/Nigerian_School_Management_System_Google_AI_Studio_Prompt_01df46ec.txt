@@ -1,0 +1,515 @@
+GOOGLE AI STUDIO MASTER BUILD PROMPT
+NIGERIAN SCHOOL MANAGEMENT SYSTEM — PRESENTATION DEMO
+
+ROLE AND OBJECTIVE
+Act as a senior product designer, UX researcher, full-stack software architect and experienced software engineer. Design and build a polished, realistic, fully navigable demo of a modern School Management System (SMS) intended to be presented to different schools in Nigeria as a product that can later be customised and deployed for each school.
+
+This is a reusable commercial demo, NOT a system for a named real school. Create a believable fictional Nigerian demonstration school with fictional staff, students, parents, classes, records and contact details. Clearly label the school and records as demo/sample data wherever appropriate. Do not use real people's personal information or imply that the fictional school is a real institution.
+
+The system must feel like a credible, premium, production-minded product—not a basic school template, generic admin dashboard or static mock-up. Build a coherent working prototype with connected portals, realistic navigation, useful sample data and functional interactions. Do not merely create screenshots.
+
+IMPORTANT DESIGN-REFERENCE INSTRUCTION
+I may upload screenshots separately. Treat the first set of screenshots I supplied as references for WEBSITE STRUCTURE ONLY:
+- A public landing page comes first.
+- The three prominent portal choices after the landing page are Student Portal, Staff Portal and Parent Portal.
+- Admin login is discreetly positioned much farther down the page, preferably in the footer or a low-visibility area. Do not display Admin as a fourth prominent portal card beside the three main portals.
+
+Those screenshots are NOT the visual design reference. Do not copy their colours, typography, layout styling or overall appearance. The final UI should be significantly more beautiful, distinctive, modern, premium and carefully art-directed. If I upload a separate visual UI reference, use that for the visual direction while retaining the structure and requirements in this prompt. Do not invent a school brand from any reference screenshot.
+
+1. DEMO SCHOOL IDENTITY AND CONTENT
+Create a fictional demonstration school. Use a credible name such as “Cedar Heights Academy” (or another polished fictional Nigerian school name). Make it clear in the interface that this is a demonstration environment.
+
+Create realistic demo details:
+- School name, short motto, fictional address in Nigeria, demo phone number and demo email.
+- A believable school history/about section, mission, vision and values.
+- Nursery, Primary and Secondary sections.
+- Example classes such as Nursery 1, Nursery 2, Primary 1–6, JSS 1–3 and SS 1–3.
+- Class arms such as A and B where useful.
+- Sample academic sessions and terms.
+- Fictional head teacher/principal, teachers, students and parents.
+- Sample announcements, school calendar events, timetable entries, homework, attendance, results and report cards.
+- Sample fee categories and manually recorded payment histories.
+- Sample admissions information and application steps.
+
+Use Nigerian context naturally: Nigerian names, Nigerian school terminology, Nigerian academic structure, Nigerian date formats where appropriate, and Nigerian currency (₦) for fee examples. Use fictional records only. Do not use real phone numbers or real personal data.
+
+2. IMAGE AND VISUAL-ASSET REQUIREMENTS
+The website must use suitable, high-quality, relevant images. Do not fill the website with random stock photos or unrelated images.
+
+Use AI Studio's available image-generation, image-search or asset capabilities to source or create appropriate visual assets. If a capability is unavailable, use reliable image URLs or clearly marked image placeholders rather than pretending an image was generated.
+
+All people shown as students, parents, teachers and school staff should visibly represent Nigerians and a diverse range of Nigerian ethnic backgrounds and skin tones. Use authentic-looking Nigerian people, not foreign-looking generic school stock models.
+
+School environment imagery must represent a modern, well-maintained, high-standard Nigerian school:
+- Attractive contemporary school buildings and architecture.
+- Clean, bright classrooms with good furniture and learning resources.
+- Modern science/computer laboratories and libraries.
+- Well-kept sports/play areas and assembly spaces.
+- Neat school uniforms appropriate for a premium Nigerian school.
+- Nigerian students learning, reading, collaborating, using computers, participating in sports and school activities.
+- Nigerian teachers interacting naturally with students.
+
+Do NOT use run-down, poorly maintained, overcrowded or stereotypically “local school” buildings. Avoid dilapidated classrooms, dirty surroundings, low-quality facilities or imagery that makes Nigerian schools look inferior. The demo should communicate excellence, ambition, safety, quality education and modern facilities while remaining believable for a Nigerian school.
+
+Use images with consistent visual quality, appropriate cropping and responsive behaviour. Optimise images for performance. Do not let images obscure text or make pages slow. Add meaningful alt text.
+
+3. WEBSITE STRUCTURE AND PUBLIC LANDING PAGE
+Create a polished public-facing landing page that introduces the demo school and gives visitors a clear route into the system.
+
+The landing page should include:
+- A premium hero section with a strong Nigerian school image.
+- School logo/wordmark area using a tasteful temporary demo identity.
+- Clear headline and concise school introduction.
+- Primary calls to action such as “Explore Our School”, “Portal Login” or “Get Started”.
+- Navigation links for About, Academics, Facilities, Admissions, News/Events and Contact.
+- A well-designed overview of Nursery, Primary and Secondary education.
+- Facilities and learning-experience highlights.
+- A few sample announcements/news items and upcoming events.
+- A contact/footer section.
+- Responsive mobile navigation.
+
+The landing page should look like a high-quality school website in its own right, not merely a login screen.
+
+4. THREE PROMINENT PORTAL OPTIONS
+After the landing page/hero and introductory content, show three attractive and clearly differentiated portal cards or sections:
+1. Student Portal
+2. Staff Portal
+3. Parent Portal
+
+These are the three prominent portal entry points. Each should have a short, clear explanation and a clear login action. The portal cards should be visually appealing and easy to understand.
+
+Do not place Admin as a fourth prominent portal card. Place a small, discreet “Admin Login” link near the bottom of the website or in the footer. Admin access must still be secure and functional.
+
+5. ONE CONNECTED PLATFORM AND ROLE-BASED ACCESS
+All portals must connect to the same central backend, database and school records. Do not create disconnected demo portals with unrelated data.
+
+Implement role-based access control at both the interface and backend/data-access level. Hiding a button is not sufficient security.
+
+The system should support:
+- Main Admin / authorised school administrators.
+- Teachers and authorised staff through the Staff Portal.
+- Students through the Student Portal.
+- Parents/guardians through the Parent Portal.
+
+Use separate demo login accounts for each role. Provide a clearly visible “Demo access” helper on the login screens with sample credentials or a safe role-selection/demo-login mechanism. Do not expose real secrets. The evaluator should be able to test the different portals without needing a real school email or SMS.
+
+6. MAIN ADMIN PORTAL
+The Main Admin Portal is the central school control centre. It should be powerful but understandable to a non-technical school owner or administrator.
+
+Include:
+- Dashboard with student count, staff count, class count, attendance overview, recent activity and useful alerts.
+- School profile and settings.
+- Student registration and permanent student profiles.
+- Parent/guardian registration, invitations and student-parent linking.
+- Teacher/staff account creation and management.
+- Classes, class arms and class-teacher assignment.
+- Academic sessions and terms.
+- Subject setup and class subject allocation.
+- Attendance oversight.
+- Assessment and examination result oversight.
+- Report-card management.
+- Promotion, retention, transfer and withdrawal workflow.
+- Announcements and notifications.
+- School calendar and events.
+- Homework/assignment oversight.
+- Fee categories and manual payment recording.
+- Student academic history.
+- Reports and export options.
+- User roles, permissions and account suspension.
+- Audit logs.
+- Data backup and restore controls or a clearly demonstrated backup workflow.
+
+The admin interface should use clear language, readable tables, useful filters, sensible forms and confirmation steps for important actions. Avoid overly technical labels and accounting jargon.
+
+7. STAFF / TEACHER PORTAL
+The Staff Portal should be simple, mobile-friendly and focused on the tasks staff need to complete.
+
+For the demo, implement the teacher workflow in detail. Use one main class teacher assigned to one class at a time. Each class has one main teacher. A teacher should not be able to edit another teacher's active class records unless an authorised admin grants permission.
+
+Teacher features:
+- Teacher dashboard showing assigned class, class size, today's timetable and important notices.
+- View class register and student profiles with only the information needed for teaching.
+- Take and submit daily attendance.
+- Enter continuous assessment and examination scores for all subjects in the assigned class.
+- Add teacher comments and termly remarks.
+- Record appropriate classroom/behaviour/participation observations.
+- Create homework/assignments and provide feedback.
+- View class timetable and school calendar.
+- Submit termly reports.
+- View limited historical academic summaries for newly assigned students.
+- View announcements and relevant messages.
+
+Teacher permissions:
+- Teachers can edit current records for their assigned class within the active term/session.
+- Teachers cannot edit a student's permanent identity information, parent details or account ownership.
+- Teachers cannot change official promotion decisions.
+- Teachers cannot alter old results, attendance or comments from a previous teacher.
+- Historical information is read-only and clearly attributed to its original class, session and teacher.
+- A previous class teacher may, if authorised, retain read-only access to records from the class they previously taught.
+
+Use plain labels such as “Take Attendance”, “Enter Results”, “Add Homework” and “View My Class”.
+
+8. STUDENT PORTAL
+The Student Portal is a key part of the product and must be fully represented in the demo. It should be welcoming, age-appropriate, easy to navigate and responsive on phones, tablets and computers.
+
+Student dashboard:
+- Student photograph/avatar.
+- Full name and permanent student ID.
+- Current class and class arm.
+- Current academic session and term.
+- Class teacher.
+- Today's timetable or next lesson.
+- Attendance overview.
+- Recent results or performance summary.
+- Upcoming assignments and deadlines.
+- School announcements and reminders.
+
+Student sections:
+- My Dashboard.
+- My Subjects.
+- My Timetable.
+- My Results (continuous assessment and examination results).
+- My Attendance.
+- My Assignments/Homework.
+- My Report Cards.
+- My Progress.
+- My Academic History.
+- My Announcements.
+- My Profile.
+
+Student capabilities:
+- View their own results, attendance, timetable, assignments and teacher feedback.
+- View and download available report cards.
+- Submit homework online if the school enables submission for that assignment.
+- View their academic progress across sessions and classes.
+- View their own previous academic records in read-only mode.
+- Update only permitted profile preferences; they must not edit official identity details, scores, attendance or report records.
+
+Student privacy:
+- A student must only be able to access their own records.
+- Students must never see another student's private academic information.
+- Do not expose private staff/admin functions inside the student portal.
+- For younger nursery and primary pupils, the school should be able to disable individual student login and allow parents/guardians to manage access on their behalf.
+
+9. PROMOTION AND CONTINUOUS STUDENT IDENTITY
+This workflow is essential. A student must have one permanent student ID throughout their entire time at the school.
+
+Promotion must not create a new student account, reset the student's history or overwrite previous records.
+
+Use this workflow:
+1. At the end of an academic session, the class teacher reviews pupils and submits a promotion or retention recommendation.
+2. Main Admin reviews the recommendation and makes the final decision.
+3. Main Admin confirms and executes promotion, retention, transfer or withdrawal.
+4. The system updates the student's current class and new class enrolment.
+5. The student appears in the new class register and is available to the newly assigned class teacher.
+6. The student's parent/guardian dashboard updates automatically.
+7. All previous results, attendance, report cards, teacher comments and class history remain preserved.
+8. Record who recommended, who approved and who executed the decision in an audit trail.
+
+Do not automatically promote every student just because a new academic year starts. Admin must be able to promote all eligible students or select individual students for promotion, retention, transfer or withdrawal.
+
+Example demo student:
+- Grace Nwosu, Student ID CH-2024-001.
+- Previously in Primary 1, then Primary 2.
+- Now promoted to Primary 3.
+- Her account and student ID remain the same.
+- Her current dashboard shows Primary 3.
+- Her Primary 1 and Primary 2 records remain available under “My Academic History”.
+
+10. STUDENT ACADEMIC HISTORY AND PROGRESS
+Create a dedicated “My Academic History” section for students. Also provide suitable history views for parents, teachers and admins.
+
+Student view:
+- Select an academic session.
+- Select the class and term.
+- View previous subject results and assessments.
+- View attendance history.
+- View teacher remarks and report cards.
+- View promotion/retention history.
+- Download or print past report cards.
+
+Progress view:
+- Show subject-by-subject performance across academic sessions/classes.
+- Use clear charts and summaries to show improvement or areas needing attention.
+- Use only actual stored demo results; do not invent conclusions.
+- Make it clear when a chart is illustrative demo data.
+
+Teacher view:
+- When a teacher receives a newly promoted student, show a concise, read-only historical summary.
+- Include previous class/session, attendance percentage, subject-level performance, prior teacher observations and areas that may need additional support.
+- Attribute each observation to the previous teacher and relevant session.
+- Do not present an old teacher's opinion as a permanent fact or diagnosis.
+- The current teacher can add their own observations and current learning-support notes.
+- The teacher must not edit former teachers' records.
+
+Main Admin view:
+- Full historical access to all student records.
+- Historical records are normally read-only.
+- Any authorised correction to a locked historical record must require a reason and create an audit entry.
+
+Parent view:
+- Full view of the linked child's permitted academic history, including previous classes, sessions, terms, results, attendance, comments and report cards.
+
+11. PARENT PORTAL
+A parent should register/log in once and be able to access multiple children attending the school from one account.
+
+Parent dashboard:
+- Welcome message.
+- Cards for every linked child.
+- Each card shows child's name, photograph, student ID, current class, class teacher and key alerts.
+- A family overview showing important updates across all linked children.
+
+When a parent selects a child, open that child's individual dashboard.
+
+Parent features:
+- View attendance and attendance history.
+- View continuous assessment and examination results.
+- View subject-by-subject performance.
+- View teacher comments and report cards.
+- View assignments/homework and feedback.
+- View timetable and school calendar where enabled.
+- View school announcements and messages.
+- View permitted behaviour/participation records.
+- View academic history across previous classes and sessions.
+- Download/print report cards.
+- View manually recorded school-fee payments, receipts/references and outstanding balances if enabled.
+- Request a correction to a child's permanent information without directly changing the official record.
+
+Multiple guardians:
+- Both parents/guardians may have separate accounts linked to the same child, subject to school authorisation.
+- Access must be permission-controlled for safeguarding, custody and other sensitive circumstances.
+- A parent must only see children linked and authorised to their account.
+- One parent account may contain multiple children, including children in different classes.
+
+12. ADMISSIONS / PROSPECTIVE PARENT ENQUIRY
+Include a public admissions information area. It may include an enquiry/application form for prospective parents, but it must not be confused with the three internal portals.
+
+Provide sample admissions steps, entry requirements, available school sections and a demo application form. New applications should enter an admin review queue. Do not automatically create an enrolled student from an unapproved application.
+
+13. ACADEMIC SESSIONS, TERMS AND REPORTING
+Admin should be able to:
+- Create academic sessions.
+- Configure terms (normally Term 1, Term 2 and Term 3).
+- Set resumption and closing dates.
+- Open and close terms.
+- Start a new academic session.
+- Lock completed terms and results against ordinary edits.
+- Initiate the promotion workflow.
+- Preserve all historical academic reports.
+- Authorise exceptional corrections with a reason and audit trail.
+
+Each academic record must be linked to the correct student, class, academic session, term, teacher and record type. Never overwrite one session's records with another session's data.
+
+14. ATTENDANCE
+Provide simple daily attendance workflows:
+- Teacher opens their assigned class register.
+- Marks students present, absent or late (and any additional school-configured status).
+- Submits attendance.
+- Admin can review attendance across classes.
+- Parents and students can see permitted attendance summaries.
+- Attendance history remains attached to the relevant student, class and session.
+- Avoid assuming biometric attendance is required. It can be an optional future integration, not a core requirement.
+
+15. RESULTS AND REPORT CARDS
+Support:
+- Subjects configured by class.
+- Continuous assessment components and examination scores.
+- School-configurable score weightings and grading scales.
+- Subject totals and grades.
+- Teacher comments and general remarks.
+- Attendance summary.
+- A clean, professional report-card layout.
+- Print and PDF/download support where possible.
+- Result submission and admin review/approval workflow.
+- Locking of published results, with audited corrections for authorised users.
+
+Use realistic sample scores and make the scoring rules visible/configurable. Do not hardcode one grading scale as universally correct for every Nigerian school.
+
+16. FEES AND PHYSICAL PAYMENT RECORDS
+Do NOT build an online school-fee payment gateway into this version. Many schools and parents prefer paying physically or by bank transfer outside the system.
+
+Instead, include a simple fee-recording module inside Main Admin:
+- Admin configures fee categories and amounts.
+- Authorised admin staff manually records a payment received.
+- Record student, amount, date, payment method (cash, bank transfer or other), category/description, receipt/reference and staff member who recorded it.
+- Show total expected, amount paid and outstanding balance.
+- Parents can view payment status/history if the school enables it.
+- Provide a printable receipt or payment acknowledgement where practical.
+- Do not create a separate Finance/Bursar portal.
+
+17. COMMUNICATION AND NOTIFICATIONS
+Include:
+- School-wide announcements.
+- Class-specific announcements.
+- Parent messages/notifications.
+- Student notifications.
+- Teacher notices.
+- Notification centre with read/unread status.
+- In-app notifications as the core demo behaviour.
+- Email, SMS and WhatsApp integrations may be shown as future/configurable integrations, but do not claim they work unless actually connected and tested.
+
+18. ADMIN SECURITY, AUDIT AND BACKUPS
+Implement or clearly demonstrate:
+- Secure authentication.
+- Role-based access control.
+- School-scoped data access.
+- Parent-child relationship checks.
+- Teacher-class assignment checks.
+- Student self-record access restrictions.
+- Secure password handling through a suitable authentication provider.
+- Account suspension and recovery workflows.
+- Audit logs for sensitive actions.
+- Backup and restore approach.
+- Protection against unauthorised access to student records.
+- Safe handling of uploaded documents and images.
+
+Never put secret API keys, service credentials or admin credentials in frontend code. Do not rely only on hidden navigation or UI controls for security.
+
+19. DESIGN SYSTEM AND USER EXPERIENCE
+Visual quality is a major priority.
+
+Create a distinctive, premium, contemporary education technology experience:
+- Beautiful typography and a carefully chosen type scale.
+- Refined colour palette, consistent spacing and alignment.
+- High-quality photography.
+- Elegant cards, panels, tables, charts and forms.
+- Subtle, purposeful motion and transitions.
+- Excellent visual hierarchy.
+- Clear icons and consistent interaction patterns.
+- Attractive login pages for each portal.
+- Thoughtful loading, empty, success, warning and error states.
+- Helpful confirmation dialogs for important actions.
+- Accessible contrast, readable text and keyboard-friendly controls.
+- Responsive layouts across mobile, tablet and desktop.
+
+Do not make every screen look identical. Keep one coherent brand system while tailoring the layout to each role:
+- Student: welcoming, encouraging and easy to understand.
+- Parent: reassuring, clear and focused on children and updates.
+- Staff: efficient, practical and task-focused.
+- Admin: information-rich but organised and not overwhelming.
+
+Use plain everyday English. Prefer:
+- “Take Attendance”
+- “Enter Results”
+- “View Student’s Results”
+- “Unpaid School Fees”
+- “Promote Students”
+Avoid unnecessarily technical labels such as “Execute attendance synchronisation” or “Outstanding financial obligations”.
+
+Do not overload dashboards with too many charts or tiny cards. Prioritise the most useful actions.
+
+20. TECHNICAL IMPLEMENTATION EXPECTATIONS
+Choose a suitable modern architecture that can become a real multi-school product after the demo is validated. Explain the selected stack and why it is suitable before or alongside implementation.
+
+The architecture should support:
+- A shared central backend and database.
+- Secure authentication and role permissions.
+- File/image storage for profile photos, report cards and documents.
+- Responsive web access and installable PWA capability if appropriate.
+- Data separation between different schools when the product is customised for multiple schools.
+- Reliable backups and audit history.
+- Future integrations without requiring a complete rewrite.
+
+Do not assume that a free hosting plan can support unlimited users or heavy concurrent video/media workloads. Be honest about service limits and likely costs. Prioritise a low-cost prototype path, but do not sacrifice basic security or data integrity.
+
+If using a frontend/backend framework or a managed backend such as Firebase or Supabase, organise the project cleanly:
+- Reusable components.
+- Clear page and feature folders.
+- Separate data-access/business logic from UI.
+- Environment variables for secrets.
+- Database schema/migrations or documented data structure.
+- Clear setup and deployment instructions.
+- Seed/demo data separated from real production data.
+- Comments and documentation so another developer can maintain it.
+
+If a fully working backend cannot be completed in one pass, build the functional frontend and a clearly documented demo data layer first, but do not pretend local mock data is a secure production backend. Identify what is simulated and what is genuinely connected.
+
+21. DEMO TEST DATA AND TESTING
+Populate the demo with enough realistic sample records to make every portal feel alive. Do not leave empty dashboards.
+
+Include at minimum:
+- 1 fictional demo school.
+- 1 main admin account.
+- Several teacher accounts assigned to different classes.
+- Several student accounts across Nursery, Primary and Secondary.
+- Several parent accounts, including one parent linked to multiple children.
+- A student who has moved from Primary 1 to Primary 2 to Primary 3, with historical records preserved.
+- Attendance entries across multiple dates.
+- Results across at least two academic sessions.
+- Assignments/homework and feedback.
+- Announcements and calendar events.
+- Report cards.
+- Manually recorded fee payments and outstanding balances.
+- At least one pending admissions enquiry.
+- A promotion recommendation awaiting admin decision, plus an example of an approved promotion.
+
+Create a visible “Try the Demo” or “Demo Accounts” area with safe sample login details or a role-based demo entry method. Provide test instructions for each role.
+
+22. REQUIRED END-TO-END DEMO SCENARIOS
+Make these workflows demonstrable, not just described:
+
+A. Student promotion:
+- Log in as a teacher.
+- Open the assigned class.
+- Submit a promotion recommendation for a student.
+- Log in as Main Admin.
+- Review and approve the recommendation.
+- Execute the promotion.
+- Log in as the student.
+- Confirm the current class has changed while the student ID and previous academic history remain intact.
+- Log in as the parent.
+- Confirm the child's current class and academic history are updated.
+
+B. Multiple children:
+- Log in as a parent with at least two linked children.
+- View both child cards.
+- Open each child's separate dashboard.
+- Confirm the parent can switch between them without signing out.
+
+C. Attendance:
+- Log in as a teacher.
+- Mark attendance for the assigned class.
+- Submit it.
+- Confirm the permitted attendance summary is visible to the student, parent and admin.
+
+D. Results:
+- Enter scores as a teacher.
+- Submit them for review/publication.
+- View the results in the appropriate student and parent portals.
+- Confirm students and parents cannot edit official scores.
+
+E. Historical records:
+- Open a promoted student's previous session and term.
+- Confirm old results, attendance, remarks and report card remain available and read-only.
+
+F. Manual payment:
+- Record a physical payment as an authorised admin.
+- Confirm the payment history and balance update.
+- Confirm the parent can view the permitted payment information.
+
+G. Permissions:
+- Confirm a student cannot access another student's records.
+- Confirm a parent cannot access an unlinked child.
+- Confirm a teacher cannot edit a class they are not assigned to.
+- Confirm a teacher cannot edit previous teachers' historical records.
+
+23. FINAL DELIVERABLES
+Build the demo application, not just a written plan.
+
+Provide:
+- A complete, navigable public website and the three prominent portal experiences.
+- Discreet admin access.
+- Realistic Nigerian demo content and imagery.
+- Functional demo accounts.
+- Connected demo workflows.
+- A clear database/data model.
+- A short architecture explanation.
+- Setup and run instructions.
+- Deployment guidance and realistic cost/plan limitations.
+- A list of what is fully functional, what is simulated and what remains for production.
+- A test guide showing how to demonstrate the key workflows to a school owner.
+
+Before finishing, test the major navigation paths and workflows. Fix broken links, empty buttons, inconsistent sample records, layout overflow and mobile responsiveness. Do not leave placeholder buttons that do nothing. If an action cannot be implemented, label it clearly as a demo or coming-soon feature.
+
+FINAL PRODUCT PRINCIPLE
+The result should look and feel like a premium Nigerian school technology platform that a school owner can confidently explore during a presentation. It should be visually impressive, practical for everyday school operations, easy for non-technical users, and architected so that a real school's name, logo, colours, classes, grading rules, staff, students and settings can later replace the demo school's information without rebuilding the entire product.

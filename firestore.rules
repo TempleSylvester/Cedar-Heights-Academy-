@@ -1,0 +1,404 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 160 && id.matches('^[a-zA-Z0-9_\\-\\.@]+$');
+    }
+
+    function isValidSafeKey(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email.lower() == 'templesylvester4all@gmail.com';
+    }
+
+    function isAllowlistedAdmin() {
+      return isVerified()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/adminAllowlist/$(request.auth.token.email.lower()));
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || isAllowlistedAdmin();
+    }
+
+    function myUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isApprovedUser() {
+      return hasUserDoc() && myUserDoc().approvalStatus == 'approved';
+    }
+
+    function isApprovedRole(roleName) {
+      return isApprovedUser() && myUserDoc().role == roleName;
+    }
+
+    function isApprovedTeacher() {
+      return isApprovedRole('teacher');
+    }
+
+    function isApprovedStudent() {
+      return isApprovedRole('student');
+    }
+
+    function isApprovedParent() {
+      return isApprovedRole('parent');
+    }
+
+    function isParentOfStudent(studentId) {
+      return isApprovedParent()
+        && exists(/databases/$(database)/documents/students/$(studentId))
+        && request.auth.uid in get(/databases/$(database)/documents/students/$(studentId)).data.parentUids;
+    }
+
+    function isOwnStudentDoc(studentId) {
+      return isApprovedStudent()
+        && hasUserDoc()
+        && myUserDoc().linkedStudentId == studentId;
+    }
+
+    function isTeacherForClass(classId) {
+      return isApprovedTeacher()
+        && exists(/databases/$(database)/documents/classes/$(classId))
+        && myUserDoc().linkedStaffId == get(/databases/$(database)/documents/classes/$(classId)).data.classTeacherId;
+    }
+
+    // Valid user doc helper
+    function isValidUserPayload(d) {
+      return d.uid is string && d.uid.size() <= 128
+        && d.email is string && d.email.size() <= 160
+        && d.fullName is string && d.fullName.size() >= 1 && d.fullName.size() <= 120
+        && d.role in ['admin', 'teacher', 'student', 'parent']
+        && d.approvalStatus in ['pending', 'approved', 'declined', 'suspended'];
+    }
+
+    // Connection health check (read-only ping)
+    match /test/{docId} {
+      allow read: if docId == 'connection';
+      allow write: if false;
+    }
+
+    // Admin Allowlist — only Admins can manage authorized Google emails
+    match /adminAllowlist/{emailKey} {
+      allow get: if isValidId(emailKey) && (isAdmin() || (isVerified() && request.auth.token.email.lower() == emailKey));
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(emailKey)
+        && incoming().email is string && incoming().email.size() <= 160
+        && incoming().role in ['primary', 'backup_admin', 'moderator'];
+      allow delete: if isAdmin() && isValidId(emailKey) && emailKey != 'templesylvester4all@gmail.com';
+    }
+
+    // Users collection — PII isolated to owner or Admin
+    match /users/{uid} {
+      allow get: if isValidSafeKey(uid) && (isAdmin() || (isSignedIn() && request.auth.uid == uid));
+      allow list: if isAdmin();
+
+      // Self signup: ONLY pending student/teacher/parent, NEVER admin or approved
+      allow create: if isValidSafeKey(uid) && isVerified() && isValidUserPayload(incoming()) && (
+        isAdmin() || (
+          request.auth.uid == uid
+          && incoming().uid == request.auth.uid
+          && incoming().email.lower() == request.auth.token.email.lower()
+          && incoming().role in ['student', 'teacher', 'parent']
+          && incoming().approvalStatus == 'pending'
+          && !('linkedStudentId' in incoming())
+          && !('linkedStaffId' in incoming())
+          && !('linkedParentId' in incoming())
+        )
+      );
+
+      // Self update: ONLY harmless profile fields (fullName, phone, photoUrl), NEVER role/approvalStatus/links
+      allow update: if isValidSafeKey(uid) && isVerified() && isValidUserPayload(incoming()) && (
+        isAdmin() || (
+          request.auth.uid == uid
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'photoUrl', 'updatedAt'])
+          && incoming().role == existing().role
+          && incoming().approvalStatus == existing().approvalStatus
+        )
+      );
+
+      allow delete: if isAdmin() && isValidSafeKey(uid);
+    }
+
+    // School Settings — public read for landing page name/motto/contact; Admin write only
+    match /settings/{docId} {
+      allow get: if isValidSafeKey(docId);
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidSafeKey(docId)
+        && incoming().name is string && incoming().name.size() <= 120;
+      allow delete: if false;
+    }
+
+    // Sessions & Terms — readable by signed-in users, managed exclusively by Admin
+    match /sessions/{sessionId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin() && isValidSafeKey(sessionId);
+    }
+
+    match /terms/{termId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin() && isValidSafeKey(termId);
+    }
+
+    // Classes — readable by approved users (or signed-in for public listing), managed exclusively by Admin
+    match /classes/{classId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin() && isValidSafeKey(classId);
+    }
+
+    // Subjects — dynamic list managed exclusively by Admin
+    match /subjects/{subjectId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isAdmin() && isValidSafeKey(subjectId);
+    }
+
+    // Minimal Teacher Contact Cards (photo, name, phone only) — safe for parents!
+    match /teacherCards/{staffId} {
+      allow read: if isAdmin() || isApprovedTeacher() || isApprovedParent() || isApprovedStudent();
+      allow create, update: if isValidSafeKey(staffId) && (
+        isAdmin() || (
+          isApprovedTeacher()
+          && myUserDoc().linkedStaffId == staffId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['photoUrl', 'phone'])
+        )
+      );
+      allow delete: if isAdmin() && isValidSafeKey(staffId);
+    }
+
+    // Full Staff Records — private to owner teacher & Admin ONLY (never exposed to parents or students)
+    match /staff/{staffId} {
+      allow get: if isValidSafeKey(staffId) && (isAdmin() || (isApprovedTeacher() && myUserDoc().linkedStaffId == staffId));
+      allow list: if isAdmin() || (isApprovedTeacher() && resource.data.authUid == request.auth.uid);
+      allow create: if isAdmin() && isValidSafeKey(staffId);
+      allow update: if isValidSafeKey(staffId) && (
+        isAdmin() || (
+          isApprovedTeacher()
+          && myUserDoc().linkedStaffId == staffId
+          && incoming().diff(existing()).affectedKeys().hasOnly(['photoUrl', 'phone'])
+        )
+      );
+      allow delete: if isAdmin() && isValidSafeKey(staffId);
+    }
+
+    // Student Records — Admin creates/deletes; Teacher views assigned class students (NO creating students!); Student & linked Parent view own record
+    match /students/{studentId} {
+      allow get: if isValidSafeKey(studentId) && (
+        isAdmin()
+        || isOwnStudentDoc(studentId)
+        || isParentOfStudent(studentId)
+        || (isApprovedParent() && studentId in myUserDoc().linkedChildIds)
+        || (isApprovedTeacher() && isTeacherForClass(resource.data.currentClassId))
+      );
+      allow list: if isAdmin()
+        || isApprovedTeacher()
+        || (isApprovedStudent() && resource.data.authUid == request.auth.uid)
+        || (isApprovedParent() && request.auth.uid in resource.data.parentUids);
+      allow create, delete: if isAdmin() && isValidSafeKey(studentId);
+      allow update: if isValidSafeKey(studentId) && (
+        isAdmin() || (
+          isOwnStudentDoc(studentId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['photoUrl'])
+        )
+      );
+    }
+
+    // Timetable — Admin has EXCLUSIVE create/edit/delete control!
+    match /timetable/{slotId} {
+      allow read: if isAdmin() || isApprovedUser();
+      allow create, update, delete: if isAdmin() && isValidSafeKey(slotId);
+    }
+
+    // Attendance — Teacher marks for assigned class; Admin views/manages; Student & Parent read own
+    match /attendance/{recordId} {
+      allow get: if isValidSafeKey(recordId) && (
+        isAdmin()
+        || isApprovedTeacher()
+        || isOwnStudentDoc(resource.data.studentId)
+        || isParentOfStudent(resource.data.studentId)
+      );
+      allow list: if isAdmin()
+        || isApprovedTeacher()
+        || (isApprovedStudent() && resource.data.studentId == myUserDoc().linkedStudentId)
+        || (isApprovedParent() && resource.data.studentId in myUserDoc().linkedChildIds);
+      allow create, update: if isValidSafeKey(recordId) && (
+        isAdmin() || (isApprovedTeacher() && isTeacherForClass(incoming().classId))
+      );
+      allow delete: if isAdmin() && isValidSafeKey(recordId);
+    }
+
+    // Physical Assignment Checks — Teacher marks daily completed/not_completed/pending/missing; syncs live to Student & Parent!
+    match /assignmentChecks/{checkId} {
+      allow get: if isValidSafeKey(checkId) && (
+        isAdmin()
+        || isApprovedTeacher()
+        || isOwnStudentDoc(resource.data.studentId)
+        || isParentOfStudent(resource.data.studentId)
+      );
+      allow list: if isAdmin()
+        || isApprovedTeacher()
+        || (isApprovedStudent() && resource.data.studentId == myUserDoc().linkedStudentId)
+        || (isApprovedParent() && resource.data.studentId in myUserDoc().linkedChildIds);
+      allow create, update: if isValidSafeKey(checkId) && (
+        isAdmin() || (
+          isApprovedTeacher()
+          && isTeacherForClass(incoming().classId)
+          && incoming().status in ['completed', 'not_completed', 'pending', 'missing']
+        )
+      );
+      allow delete: if isAdmin() && isValidSafeKey(checkId);
+    }
+
+    // Subject Scores — Teacher enters/uploads; Admin can ONLY approve (publish) or return — NEVER edit score values!
+    match /scores/{scoreId} {
+      allow get: if isValidSafeKey(scoreId) && (
+        isAdmin()
+        || isApprovedTeacher()
+        || (isOwnStudentDoc(resource.data.studentId) && resource.data.status in ['published', 'locked'])
+        || (isParentOfStudent(resource.data.studentId) && resource.data.status in ['published', 'locked'])
+      );
+      allow list: if isAdmin()
+        || isApprovedTeacher()
+        || (isApprovedStudent() && resource.data.studentId == myUserDoc().linkedStudentId && resource.data.status in ['published', 'locked'])
+        || (isApprovedParent() && resource.data.studentId in myUserDoc().linkedChildIds && resource.data.status in ['published', 'locked']);
+
+      allow create: if isValidSafeKey(scoreId)
+        && isApprovedTeacher()
+        && isTeacherForClass(incoming().classId)
+        && incoming().status in ['draft', 'submitted']
+        && incoming().total is number && incoming().total >= 0 && incoming().total <= 200;
+
+      allow update: if isValidSafeKey(scoreId) && (
+        // Admin strictly approves or returns results — CANNOT change score numbers/values!
+        (
+          isAdmin()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])
+          && incoming().status in ['published', 'returned', 'locked']
+          && incoming().total == existing().total
+        ) || (
+          // Teacher edits ONLY unlocked non-published records in their assigned class
+          isApprovedTeacher()
+          && isTeacherForClass(existing().classId)
+          && existing().status in ['draft', 'returned', 'submitted']
+          && incoming().status in ['draft', 'submitted']
+          && incoming().total is number && incoming().total >= 0 && incoming().total <= 200
+        )
+      );
+      allow delete: if isAdmin() && isValidSafeKey(scoreId);
+    }
+
+    // Report Card Comments — Teacher adds comment; Admin adds principal remark/next term date
+    match /reportComments/{commentId} {
+      allow get: if isValidSafeKey(commentId) && (
+        isAdmin()
+        || isApprovedTeacher()
+        || isOwnStudentDoc(resource.data.studentId)
+        || isParentOfStudent(resource.data.studentId)
+      );
+      allow list: if isAdmin()
+        || isApprovedTeacher()
+        || (isApprovedStudent() && resource.data.studentId == myUserDoc().linkedStudentId)
+        || (isApprovedParent() && resource.data.studentId in myUserDoc().linkedChildIds);
+      allow create, update: if isValidSafeKey(commentId) && (
+        isAdmin() || (isApprovedTeacher() && isTeacherForClass(incoming().classId))
+      );
+      allow delete: if isAdmin() && isValidSafeKey(commentId);
+    }
+
+    // Announcements / Targeted Notices — audience enforced per role; teachers can view & edit notices they authored
+    match /announcements/{annId} {
+      allow get: if isValidSafeKey(annId) && (
+        isAdmin()
+        || (resource.data.audience == 'all')
+        || (isApprovedTeacher() && (resource.data.audience in ['all', 'teachers'] || resource.data.authorUid == request.auth.uid))
+        || (isApprovedStudent() && resource.data.audience in ['all', 'students', 'students_parents'])
+        || (isApprovedParent() && resource.data.audience in ['all', 'parents', 'students_parents'])
+      );
+      allow list: if isAdmin()
+        || (resource.data.audience == 'all')
+        || (isApprovedTeacher() && (resource.data.audience in ['all', 'teachers'] || resource.data.authorUid == request.auth.uid))
+        || (isApprovedStudent() && resource.data.audience in ['all', 'students', 'students_parents'])
+        || (isApprovedParent() && resource.data.audience in ['all', 'parents', 'students_parents']);
+
+      allow create: if isValidSafeKey(annId) && isVerified()
+        && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160
+        && incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000
+        && incoming().authorUid == request.auth.uid
+        && (
+          (isAdmin() && incoming().audience in ['all', 'teachers', 'students', 'parents', 'students_parents'])
+          || (isApprovedTeacher() && incoming().audience in ['students', 'parents', 'students_parents'])
+        );
+
+      allow update: if isValidSafeKey(annId) && (
+        isAdmin()
+        || (isApprovedUser() && incoming().diff(existing()).affectedKeys().hasOnly(['readByUids']))
+        || (
+          isApprovedTeacher()
+          && existing().authorUid == request.auth.uid
+          && incoming().authorUid == request.auth.uid
+          && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160
+          && incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000
+          && incoming().audience in ['students', 'parents', 'students_parents']
+        )
+      );
+
+      allow delete: if isAdmin() && isValidSafeKey(annId);
+    }
+
+    // Manual Fee Payment Receipts — Admin creates/edits; Parents read their linked children's receipts
+    match /payments/{paymentId} {
+      allow get: if isValidSafeKey(paymentId) && (
+        isAdmin() || isParentOfStudent(resource.data.studentId)
+      );
+      allow list: if isAdmin()
+        || (isApprovedParent() && resource.data.studentId in myUserDoc().linkedChildIds);
+      allow create, update: if isAdmin() && isValidSafeKey(paymentId)
+        && incoming().amountPaid is number && incoming().amountPaid > 0;
+      allow delete: if isAdmin() && isValidSafeKey(paymentId);
+    }
+
+    // Calendar Events — public read, Admin write
+    match /events/{eventId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin() && isValidSafeKey(eventId);
+    }
+
+    // Public Admissions Enquiries — anyone can submit a validated enquiry; only Admin reads/updates
+    match /admissions/{admissionId} {
+      allow read, update, delete: if isAdmin();
+      allow create: if isValidSafeKey(admissionId)
+        && incoming().childName is string && incoming().childName.size() >= 2 && incoming().childName.size() <= 120
+        && incoming().parentName is string && incoming().parentName.size() >= 2 && incoming().parentName.size() <= 120
+        && incoming().parentEmail is string && incoming().parentEmail.size() >= 5 && incoming().parentEmail.size() <= 160
+        && incoming().parentPhone is string && incoming().parentPhone.size() >= 6 && incoming().parentPhone.size() <= 40
+        && incoming().desiredSection in ['Nursery', 'Primary', 'Secondary']
+        && incoming().status == 'pending';
+    }
+  }
+}
