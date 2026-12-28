@@ -66,6 +66,7 @@ export function LoginPage({
   const [signupName, setSignupName] = useState('');
   const [signupPhone, setSignupPhone] = useState('');
   const [signupNote, setSignupNote] = useState('');
+  const [signupGuardianName, setSignupGuardianName] = useState('');
   const [passcode, setPasscode] = useState('');
   const [newPasscode, setNewPasscode] = useState('');
   const [confirmPasscode, setConfirmPasscode] = useState('');
@@ -92,6 +93,9 @@ export function LoginPage({
     if (!signupName.trim()) missingSignupFields.push('Full Name');
     if (!signupPhone.trim()) missingSignupFields.push('Phone Number');
     if (!signupNote.trim()) missingSignupFields.push(noteFieldLabel);
+    if (role === 'student' && !signupGuardianName.trim()) {
+      missingSignupFields.push('Guardian Name');
+    }
   }
   const signupBlocked = isSignUpMode && missingSignupFields.length > 0;
 
@@ -189,6 +193,7 @@ export function LoginPage({
         phone: signupPhone.trim(),
         photoUrl: user.photoURL || '',
         desiredClassLabel: signupNote.trim(),
+        ...(role === 'student' ? { guardianName: signupGuardianName.trim() } : {}),
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -452,6 +457,48 @@ export function LoginPage({
                       }`}
                     />
                   </div>
+                  {role === 'student' && (
+                    <div>
+                      <label
+                        htmlFor="student-signup-guardian-name"
+                        className="block text-xs font-semibold text-[#E5E0F7] mb-1"
+                      >
+                        Guardian Name <span className="text-[#EF4444]">*</span>
+                      </label>
+                      <input
+                        id="student-signup-guardian-name"
+                        required
+                        aria-required="true"
+                        aria-invalid={signupAttempted && !signupGuardianName.trim()}
+                        aria-describedby={
+                          signupAttempted && !signupGuardianName.trim()
+                            ? 'student-signup-guardian-error'
+                            : undefined
+                        }
+                        value={signupGuardianName}
+                        onChange={(e) => {
+                          setSignupGuardianName(e.target.value);
+                          if (signupAttempted && error) setError(null);
+                        }}
+                        maxLength={120}
+                        placeholder="Parent or guardian's full name"
+                        className={`w-full px-3.5 py-2.5 text-sm bg-[#0D0620] border rounded-xl text-white placeholder:text-[#7E72A8] focus:border-[#F5B71A] ${
+                          signupAttempted && !signupGuardianName.trim()
+                            ? 'border-[#EF4444]/80'
+                            : 'border-[#2F1D63]'
+                        }`}
+                      />
+                      {signupAttempted && !signupGuardianName.trim() && (
+                        <p
+                          id="student-signup-guardian-error"
+                          role="alert"
+                          className="mt-1 text-[11px] text-[#FCA5A5]"
+                        >
+                          Please enter a parent or guardian’s full name.
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 

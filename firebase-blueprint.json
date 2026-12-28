@@ -11,6 +11,7 @@
         "approvalStatus": { "type": "string", "enum": ["pending", "approved", "declined", "suspended"] },
         "fullName": { "type": "string", "maxLength": 120 },
         "phone": { "type": "string", "maxLength": 40 },
+        "guardianName": { "type": "string", "maxLength": 120 },
         "photoUrl": { "type": "string", "maxLength": 500 },
         "linkedStudentId": { "type": "string", "maxLength": 128 },
         "linkedStaffId": { "type": "string", "maxLength": 128 },
@@ -116,6 +117,7 @@
         "section": { "type": "string", "enum": ["Nursery", "Primary", "Secondary"] },
         "house": { "type": "string", "maxLength": 60 },
         "bloodGroup": { "type": "string", "maxLength": 12 },
+        "guardianName": { "type": "string", "maxLength": 120 },
         "photoUrl": { "type": "string", "maxLength": 500 },
         "authUid": { "type": "string", "maxLength": 128 },
         "status": { "type": "string", "enum": ["active", "transferred", "withdrawn", "graduated"] }

@@ -10,7 +10,7 @@ interface DigitalIdCardProps {
   fullName: string;
   idCode: string;
   photoUrl?: string;
-  details: Array<{ label: string; value: string }>;
+  details: Array<{ label: string; value: string; fullWidth?: boolean }>;
   status?: string;
 }
 
@@ -86,7 +86,7 @@ export function DigitalIdCard({
             <p className="text-xs font-mono font-bold text-[#F5B71A]">{idCode}</p>
             <div className="pt-2 grid grid-cols-2 gap-x-3 gap-y-2">
               {details.map((d) => (
-                <div key={d.label} className="min-w-0">
+                <div key={d.label} className={`min-w-0 ${d.fullWidth ? 'col-span-2' : ''}`}>
                   <p className="text-[10px] uppercase tracking-wide text-[#B6ADD4]">{d.label}</p>
                   <p className="text-xs font-semibold text-white truncate">{d.value || '—'}</p>
                 </div>

@@ -57,6 +57,7 @@ export interface UserAccount {
   linkedParentId?: string;
   linkedChildIds?: string[]; // convenience mirror for parent quick lookup
   desiredClassLabel?: string; // optional note provided during signup
+  guardianName?: string; // required for student sign-up
   note?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -171,6 +172,7 @@ export interface StudentProfile {
   authUid?: string;
   parentUids: string[];
   parentNames?: string[];
+  guardianName?: string;
   status: 'active' | 'transferred' | 'withdrawn' | 'graduated';
   enrollmentHistory: EnrollmentHistoryEntry[];
 }

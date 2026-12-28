@@ -189,6 +189,7 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
   const currentClass = classes.find((c) => c.id === student?.currentClassId);
   const liveClassLabel =
     currentClass?.name || student?.desiredClassLabel || userAccount.desiredClassLabel || '';
+  const guardianName = student?.guardianName?.trim() || userAccount.guardianName?.trim() || '';
   const activeTerm = terms.find((t) => t.id === settings.currentTermId);
   const activeSession = sessions.find((s) => s.id === settings.currentSessionId);
   const classSubjects = useMemo(
@@ -460,6 +461,11 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
                           userAccount.desiredClassLabel ||
                           'Unassigned'}
                       </p>
+                      {guardianName && (
+                        <p className="text-xs text-white/80 mt-1 truncate">
+                          Guardian: <span className="font-semibold text-white">{guardianName}</span>
+                        </p>
+                      )}
                     </div>
                   </div>
                   <button
@@ -881,6 +887,9 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
                       { label: 'House', value: student.house || '—' },
                       { label: 'Blood Group', value: student.bloodGroup || '—' },
                       { label: 'Gender', value: student.gender },
+                      ...(guardianName
+                        ? [{ label: 'Guardian', value: guardianName, fullWidth: true }]
+                        : []),
                     ]}
                   />
                   {pendingIdRequest && (
@@ -1012,6 +1021,17 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
                           className="w-full px-3.5 py-2 text-sm rounded-xl bg-[#0D0620] border border-[#2F1D63] text-white disabled:opacity-50"
                         />
                       </div>
+
+                      {guardianName && (
+                        <div className="sm:col-span-2">
+                          <label className="block text-xs font-semibold text-[#B6ADD4] mb-1">
+                            Guardian Name
+                          </label>
+                          <div className="w-full px-3.5 py-2 text-sm rounded-xl bg-[#0D0620]/70 border border-[#2F1D63] text-white">
+                            {guardianName}
+                          </div>
+                        </div>
+                      )}
                     </div>
 
                     {editingProfile && (

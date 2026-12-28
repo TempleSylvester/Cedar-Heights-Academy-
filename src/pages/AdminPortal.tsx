@@ -412,6 +412,9 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
         acc.role === 'teacher' ? 'Staff / Teacher' : acc.role === 'parent' ? 'Parent' : 'Student';
       const detailParts = [`${roleLabel} registration`];
       if (acc.desiredClassLabel) detailParts.push(acc.desiredClassLabel);
+      if (acc.role === 'student' && acc.guardianName?.trim()) {
+        detailParts.push(`Guardian: ${acc.guardianName.trim()}`);
+      }
       list.push({
         id: `approval-${acc.uid}`,
         title: formatAccountDisplayName(acc),
@@ -535,6 +538,7 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
           admissionDate: todayIsoDate(),
           house: '',
           bloodGroup: '',
+          guardianName: acc.guardianName?.trim() || '',
           photoUrl: acc.photoUrl || '',
           authUid: acc.uid,
           parentUids: [],
@@ -1573,6 +1577,12 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
                           : <span className="font-semibold text-white">{acc.desiredClassLabel}</span>
                         </p>
                       )}
+                      {acc.role === 'student' && acc.guardianName?.trim() && (
+                        <p className="text-xs text-[#B6ADD4] mt-0.5">
+                          Guardian:{' '}
+                          <span className="font-semibold text-white">{acc.guardianName.trim()}</span>
+                        </p>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1864,6 +1874,8 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
                   sortedClasses,
                   studentAccount?.desiredClassLabel,
                 );
+                const displayedGuardian =
+                  st.guardianName?.trim() || studentAccount?.guardianName?.trim() || '';
                 const enteredSignupClass =
                   studentAccount?.desiredClassLabel?.trim() || st.desiredClassLabel?.trim() || '';
                 const hasClassMismatch = Boolean(
@@ -1889,6 +1901,11 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
                           <p className="text-[11px] text-[#F5B71A] font-mono mt-0.5">
                             {st.studentCode} · {displayedClass}
                           </p>
+                          {displayedGuardian && (
+                            <p className="text-xs text-[#B6ADD4] mt-0.5 truncate">
+                              Guardian: <span className="text-white">{displayedGuardian}</span>
+                            </p>
+                          )}
                           {hasClassMismatch && (
                             <p className="text-[11px] text-[#FDE68A] mt-0.5">
                               Entered at sign-up: {enteredSignupClass}
