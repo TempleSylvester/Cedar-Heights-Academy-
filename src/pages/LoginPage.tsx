@@ -46,7 +46,7 @@ const ROLE_INFO: Record<
   },
   admin: {
     title: 'Admin Sign In',
-    subtitle: 'Sign in to continue to the school console.',
+    subtitle: 'Sign in to continue.',
     icon: Shield,
   },
 };
