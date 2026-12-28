@@ -20,12 +20,13 @@ interface SessionStatus {
   email?: string;
   role?: UserRole;
   adminUnlocked?: boolean;
+  passcodeSetupRequired?: boolean;
   expiresAt?: string;
 }
 
 type ViewState =
   | { kind: 'landing' }
-  | { kind: 'login'; role: UserRole; passcodeOnly?: boolean }
+  | { kind: 'login'; role: UserRole; passcodeOnly?: boolean; initialAdminStep?: 'passcode' | 'setup' }
   | { kind: 'portal' };
 
 function AppContent() {
@@ -63,7 +64,12 @@ function AppContent() {
 
       if (u && s.active && s.role) {
         if (s.role === 'admin' && !s.adminUnlocked) {
-          setView({ kind: 'login', role: 'admin', passcodeOnly: true });
+          setView({
+            kind: 'login',
+            role: 'admin',
+            passcodeOnly: true,
+            initialAdminStep: s.passcodeSetupRequired ? 'setup' : 'passcode',
+          });
         } else {
           setView({ kind: 'portal' });
         }
@@ -109,7 +115,12 @@ function AppContent() {
     if (fbUser && session?.active && session.role) {
       if (session.role === requestedRole) {
         if (requestedRole === 'admin' && !session.adminUnlocked) {
-          setView({ kind: 'login', role: 'admin', passcodeOnly: true });
+          setView({
+            kind: 'login',
+            role: 'admin',
+            passcodeOnly: true,
+            initialAdminStep: session.passcodeSetupRequired ? 'setup' : 'passcode',
+          });
         } else {
           setView({ kind: 'portal' });
         }
@@ -139,11 +150,17 @@ function AppContent() {
       <LoginPage
         role={view.role}
         adminPasscodeOnly={view.passcodeOnly}
+        initialAdminStep={view.initialAdminStep}
         onBackHome={() => setView({ kind: 'landing' })}
         onAuthComplete={async (completedRole) => {
           const s = await refreshSession();
           if (completedRole === 'admin' && !s.adminUnlocked) {
-            setView({ kind: 'login', role: 'admin', passcodeOnly: true });
+            setView({
+              kind: 'login',
+              role: 'admin',
+              passcodeOnly: true,
+              initialAdminStep: s.passcodeSetupRequired ? 'setup' : 'passcode',
+            });
           } else {
             setView({ kind: 'portal' });
           }
@@ -161,6 +178,7 @@ function AppContent() {
           <LoginPage
             role="admin"
             adminPasscodeOnly
+            initialAdminStep={session.passcodeSetupRequired ? 'setup' : 'passcode'}
             onBackHome={() => setView({ kind: 'landing' })}
             onAuthComplete={async () => {
               await refreshSession();

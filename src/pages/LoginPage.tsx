@@ -23,6 +23,7 @@ interface LoginPageProps {
   onAuthComplete: (role: UserRole) => void;
   onBackHome: () => void;
   adminPasscodeOnly?: boolean;
+  initialAdminStep?: 'passcode' | 'setup';
 }
 
 const ROLE_INFO: Record<
@@ -56,15 +57,18 @@ export function LoginPage({
   onAuthComplete,
   onBackHome,
   adminPasscodeOnly = false,
+  initialAdminStep = 'passcode',
 }: LoginPageProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
-  const [step, setStep] = useState<'google' | 'passcode' | 'forgot'>(
-    adminPasscodeOnly && role === 'admin' ? 'passcode' : 'google',
+  const [step, setStep] = useState<'google' | 'passcode' | 'setup' | 'forgot'>(
+    adminPasscodeOnly && role === 'admin' ? initialAdminStep : 'google',
   );
   const [signupName, setSignupName] = useState('');
   const [signupPhone, setSignupPhone] = useState('');
   const [signupNote, setSignupNote] = useState('');
   const [passcode, setPasscode] = useState('');
+  const [newPasscode, setNewPasscode] = useState('');
+  const [confirmPasscode, setConfirmPasscode] = useState('');
   const [rememberDevice, setRememberDevice] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [loading, setLoading] = useState(false);
@@ -110,9 +114,17 @@ export function LoginPage({
       const idToken = await user.getIdToken(true);
 
       // Establish cookie session (strictly checks Admin allowlist and 30-day Admin trusted device cookie on server!)
-      let sessionRes: { adminUnlocked?: boolean; trustedDeviceUsed?: boolean } | null = null;
+      let sessionRes: {
+        adminUnlocked?: boolean;
+        trustedDeviceUsed?: boolean;
+        passcodeSetupRequired?: boolean;
+      } | null = null;
       try {
-        sessionRes = await apiRequest<{ adminUnlocked?: boolean; trustedDeviceUsed?: boolean }>(
+        sessionRes = await apiRequest<{
+          adminUnlocked?: boolean;
+          trustedDeviceUsed?: boolean;
+          passcodeSetupRequired?: boolean;
+        }>(
           '/api/session/establish',
           {
             method: 'POST',
@@ -128,6 +140,11 @@ export function LoginPage({
       if (role === 'admin') {
         // Initialize clean school structure on first real Admin login (no fake data)
         await ensureInitialSchoolStructure().catch(() => {});
+        if (sessionRes?.passcodeSetupRequired) {
+          setStep('setup');
+          setLoading(false);
+          return;
+        }
         if (sessionRes?.adminUnlocked) {
           onAuthComplete('admin');
           return;
@@ -192,6 +209,36 @@ export function LoginPage({
     }
   }
 
+  async function handleSetupPasscode(e: FormEvent) {
+    e.preventDefault();
+    if (newPasscode.trim().length < 8) {
+      setError('Please choose a passcode of at least 8 characters.');
+      return;
+    }
+    if (newPasscode.trim() !== confirmPasscode.trim()) {
+      setError('Passcodes do not match.');
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const idToken = await auth.currentUser?.getIdToken(true);
+      await apiRequest('/api/admin-security/setup-passcode', {
+        method: 'POST',
+        headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
+        body: JSON.stringify({ newPasscode: newPasscode.trim(), rememberDevice }),
+      });
+      setNewPasscode('');
+      setConfirmPasscode('');
+      setRememberDevice(false);
+      onAuthComplete('admin');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save initial passcode.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleVerifyPasscode(e: FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -207,7 +254,13 @@ export function LoginPage({
       setRememberDevice(false);
       onAuthComplete('admin');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Incorrect passcode.');
+      const msg = err instanceof Error ? err.message : 'Incorrect passcode.';
+      if (msg.toLowerCase().includes('setup is required')) {
+        setStep('setup');
+        setError(null);
+        return;
+      }
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -250,22 +303,30 @@ export function LoginPage({
       <main className="flex-1 flex items-center justify-center px-5 py-10">
         <div className="w-full max-w-md bg-[#1D1040] border border-[#2F1D63] rounded-3xl p-7 sm:p-9 shadow-2xl">
           <div className="w-12 h-12 rounded-2xl bg-[#5E2FD6]/30 border border-[#7C4DFF]/50 text-[#F5B71A] flex items-center justify-center mb-5">
-            {step === 'passcode' ? <KeyRound className="w-6 h-6" /> : <RoleIcon className="w-6 h-6" />}
+            {step === 'passcode' || step === 'setup' ? (
+              <KeyRound className="w-6 h-6" />
+            ) : (
+              <RoleIcon className="w-6 h-6" />
+            )}
           </div>
 
           <h1 className="text-2xl font-extrabold text-white">
-            {step === 'passcode'
-              ? 'Enter Admin Passcode'
-              : step === 'forgot'
-                ? 'Passcode Recovery'
-                : info.title}
+            {step === 'setup'
+              ? 'Set Admin Passcode'
+              : step === 'passcode'
+                ? 'Enter Admin Passcode'
+                : step === 'forgot'
+                  ? 'Passcode Recovery'
+                  : info.title}
           </h1>
           <p className="text-sm text-[#B6ADD4] mt-2 leading-relaxed">
-            {step === 'passcode'
-              ? 'Enter your passcode to continue.'
-              : step === 'forgot'
-                ? 'Enter your recovery email to request a reset.'
-                : info.subtitle}
+            {step === 'setup'
+              ? 'Create an admin passcode (8+ characters) to finish securing your portal.'
+              : step === 'passcode'
+                ? 'Enter your passcode to continue.'
+                : step === 'forgot'
+                  ? 'Enter your recovery email to request a reset.'
+                  : info.subtitle}
           </p>
 
           {/* Sign In / Sign Up toggle ONLY for non-Admin portals */}
@@ -442,6 +503,63 @@ export function LoginPage({
                 </p>
               )}
             </div>
+          )}
+
+          {step === 'setup' && (
+            <form onSubmit={handleSetupPasscode} className="mt-6 space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#E5E0F7] mb-1">
+                  New Admin Passcode
+                </label>
+                <input
+                  required
+                  minLength={8}
+                  maxLength={64}
+                  type="password"
+                  value={newPasscode}
+                  onChange={(e) => setNewPasscode(e.target.value)}
+                  placeholder="Minimum 8 characters"
+                  autoFocus
+                  className="w-full px-4 py-2.5 text-sm bg-[#0D0620] border border-[#2F1D63] rounded-xl text-white placeholder:text-[#7E72A8] focus:border-[#F5B71A]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#E5E0F7] mb-1">
+                  Confirm Passcode
+                </label>
+                <input
+                  required
+                  minLength={8}
+                  maxLength={64}
+                  type="password"
+                  value={confirmPasscode}
+                  onChange={(e) => setConfirmPasscode(e.target.value)}
+                  placeholder="Re-enter passcode"
+                  className="w-full px-4 py-2.5 text-sm bg-[#0D0620] border border-[#2F1D63] rounded-xl text-white placeholder:text-[#7E72A8] focus:border-[#F5B71A]"
+                />
+              </div>
+              <label className="flex items-start gap-2.5 cursor-pointer select-none pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={rememberDevice}
+                  onChange={(e) => setRememberDevice(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-[#2F1D63] bg-[#0D0620] text-[#F5B71A] accent-[#F5B71A] focus:ring-[#F5B71A]"
+                />
+                <span className="text-xs leading-relaxed text-[#E5E0F7]">
+                  <span className="font-semibold text-white">Remember this device for 30 days</span>
+                  <span className="block text-[11px] text-[#9D93BF]">
+                    Only use on a private device. Automatically clears on sign-out or passcode change.
+                  </span>
+                </span>
+              </label>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 rounded-full bg-[#F5B71A] text-[#1D0B44] hover:bg-[#F8C42F] font-bold text-sm transition-colors disabled:opacity-60"
+              >
+                {loading ? 'Saving...' : 'Save Passcode & Continue'}
+              </button>
+            </form>
           )}
 
           {step === 'passcode' && (

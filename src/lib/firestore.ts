@@ -340,6 +340,32 @@ export async function submitAdmissionEnquiry(enquiry: Omit<AdmissionEnquiry, 'id
   }
 }
 
+export async function logAuditEvent(input: {
+  actorUid: string;
+  actorEmail?: string;
+  actorRole: 'admin' | 'teacher';
+  category: 'admin' | 'grade' | 'security' | 'id_card' | 'account';
+  action: string;
+  targetId?: string;
+  summary: string;
+}): Promise<void> {
+  const id = makeSafeId('aud');
+  try {
+    await setDoc(doc(db, 'auditLogs', id), {
+      actorUid: input.actorUid,
+      ...(input.actorEmail ? { actorEmail: input.actorEmail.trim().toLowerCase().slice(0, 160) } : {}),
+      actorRole: input.actorRole,
+      category: input.category,
+      action: input.action.slice(0, 100),
+      ...(input.targetId ? { targetId: input.targetId.slice(0, 128) } : {}),
+      summary: input.summary.slice(0, 300),
+      createdAt: new Date().toISOString(),
+    });
+  } catch {
+    // Non-blocking: audit log failure must not interrupt primary workflow
+  }
+}
+
 export type {
   AcademicSession,
   Announcement,

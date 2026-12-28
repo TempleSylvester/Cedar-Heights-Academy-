@@ -6,3 +6,9 @@ coverage/
 *.log
 .env*
 !.env.example
+data/
+.dev.vars
+.wrangler/
+*serviceAccount*.json
+*.pem
+*.key

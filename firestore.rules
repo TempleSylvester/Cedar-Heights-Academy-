@@ -90,13 +90,20 @@ service cloud.firestore {
         && myUserDoc().linkedStaffId == get(/databases/$(database)/documents/classes/$(classId)).data.classTeacherId;
     }
 
+    function isSafePhotoUrl(url) {
+      return url is string
+        && url.size() <= 500
+        && (url == '' || url.matches('^https://.*') || url.matches('^/api/uploads/[a-f0-9\\-]{36}\\.(jpg|png|webp)$'));
+    }
+
     // Valid user doc helper
     function isValidUserPayload(d) {
       return d.uid is string && d.uid.size() <= 128
         && d.email is string && d.email.size() <= 160
         && d.fullName is string && d.fullName.size() >= 1 && d.fullName.size() <= 120
         && d.role in ['admin', 'teacher', 'student', 'parent']
-        && d.approvalStatus in ['pending', 'approved', 'declined', 'suspended'];
+        && d.approvalStatus in ['pending', 'approved', 'declined', 'suspended']
+        && (!('photoUrl' in d) || isSafePhotoUrl(d.photoUrl));
     }
 
     // Connection health check (read-only ping)
@@ -187,6 +194,7 @@ service cloud.firestore {
           isApprovedTeacher()
           && myUserDoc().linkedStaffId == staffId
           && incoming().diff(existing()).affectedKeys().hasOnly(['photoUrl', 'phone'])
+          && (!('photoUrl' in incoming()) || isSafePhotoUrl(incoming().photoUrl))
         )
       );
       allow delete: if isAdmin() && isValidSafeKey(staffId);
@@ -202,12 +210,13 @@ service cloud.firestore {
           isApprovedTeacher()
           && myUserDoc().linkedStaffId == staffId
           && incoming().diff(existing()).affectedKeys().hasOnly(['photoUrl', 'phone'])
+          && (!('photoUrl' in incoming()) || isSafePhotoUrl(incoming().photoUrl))
         )
       );
       allow delete: if isAdmin() && isValidSafeKey(staffId);
     }
 
-    // Student Records — Admin creates/deletes; Teacher views assigned class students (NO creating students!); Student & linked Parent view own record
+    // Student Records — Admin creates/deletes; Teacher views assigned class students ONLY; Student & linked Parent view own record
     match /students/{studentId} {
       allow get: if isValidSafeKey(studentId) && (
         isAdmin()
@@ -217,7 +226,7 @@ service cloud.firestore {
         || (isApprovedTeacher() && isTeacherForClass(resource.data.currentClassId))
       );
       allow list: if isAdmin()
-        || isApprovedTeacher()
+        || (isApprovedTeacher() && isTeacherForClass(resource.data.currentClassId))
         || (isApprovedStudent() && resource.data.authUid == request.auth.uid)
         || (isApprovedParent() && request.auth.uid in resource.data.parentUids);
       allow create, delete: if isAdmin() && isValidSafeKey(studentId);
@@ -225,6 +234,7 @@ service cloud.firestore {
         isAdmin() || (
           isOwnStudentDoc(studentId)
           && incoming().diff(existing()).affectedKeys().hasOnly(['photoUrl'])
+          && isSafePhotoUrl(incoming().photoUrl)
         )
       );
     }
@@ -235,36 +245,36 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin() && isValidSafeKey(slotId);
     }
 
-    // Attendance — Teacher marks for assigned class; Admin views/manages; Student & Parent read own
+    // Attendance — Teacher marks & views assigned class ONLY; Admin views/manages; Student & Parent read own
     match /attendance/{recordId} {
       allow get: if isValidSafeKey(recordId) && (
         isAdmin()
-        || isApprovedTeacher()
+        || isTeacherForClass(resource.data.classId)
         || isOwnStudentDoc(resource.data.studentId)
         || isParentOfStudent(resource.data.studentId)
       );
       allow list: if isAdmin()
-        || isApprovedTeacher()
+        || (isApprovedTeacher() && isTeacherForClass(resource.data.classId))
         || (isApprovedStudent() && resource.data.studentId == myUserDoc().linkedStudentId)
-        || (isApprovedParent() && resource.data.studentId in myUserDoc().linkedChildIds);
+        || (isApprovedParent() && (resource.data.studentId in myUserDoc().linkedChildIds || isParentOfStudent(resource.data.studentId)));
       allow create, update: if isValidSafeKey(recordId) && (
         isAdmin() || (isApprovedTeacher() && isTeacherForClass(incoming().classId))
       );
       allow delete: if isAdmin() && isValidSafeKey(recordId);
     }
 
-    // Physical Assignment Checks — Teacher marks daily completed/not_completed/pending/missing; syncs live to Student & Parent!
+    // Physical Assignment Checks — Teacher marks & views assigned class ONLY; syncs live to Student & Parent!
     match /assignmentChecks/{checkId} {
       allow get: if isValidSafeKey(checkId) && (
         isAdmin()
-        || isApprovedTeacher()
+        || isTeacherForClass(resource.data.classId)
         || isOwnStudentDoc(resource.data.studentId)
         || isParentOfStudent(resource.data.studentId)
       );
       allow list: if isAdmin()
-        || isApprovedTeacher()
+        || (isApprovedTeacher() && isTeacherForClass(resource.data.classId))
         || (isApprovedStudent() && resource.data.studentId == myUserDoc().linkedStudentId)
-        || (isApprovedParent() && resource.data.studentId in myUserDoc().linkedChildIds);
+        || (isApprovedParent() && (resource.data.studentId in myUserDoc().linkedChildIds || isParentOfStudent(resource.data.studentId)));
       allow create, update: if isValidSafeKey(checkId) && (
         isAdmin() || (
           isApprovedTeacher()
@@ -275,56 +285,64 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidSafeKey(checkId);
     }
 
-    // Subject Scores — Teacher enters/uploads; Admin can ONLY approve (publish) or return — NEVER edit score values!
+    // Subject Scores — Teacher enters/uploads for assigned class ONLY; Admin can ONLY approve (publish) or return — NEVER edit score values!
     match /scores/{scoreId} {
       allow get: if isValidSafeKey(scoreId) && (
         isAdmin()
-        || isApprovedTeacher()
+        || isTeacherForClass(resource.data.classId)
         || (isOwnStudentDoc(resource.data.studentId) && resource.data.status in ['published', 'locked'])
         || (isParentOfStudent(resource.data.studentId) && resource.data.status in ['published', 'locked'])
       );
       allow list: if isAdmin()
-        || isApprovedTeacher()
+        || (isApprovedTeacher() && isTeacherForClass(resource.data.classId))
         || (isApprovedStudent() && resource.data.studentId == myUserDoc().linkedStudentId && resource.data.status in ['published', 'locked'])
-        || (isApprovedParent() && resource.data.studentId in myUserDoc().linkedChildIds && resource.data.status in ['published', 'locked']);
+        || (isApprovedParent() && (resource.data.studentId in myUserDoc().linkedChildIds || isParentOfStudent(resource.data.studentId)) && resource.data.status in ['published', 'locked']);
 
       allow create: if isValidSafeKey(scoreId)
         && isApprovedTeacher()
         && isTeacherForClass(incoming().classId)
+        && incoming().teacherId == myUserDoc().linkedStaffId
         && incoming().status in ['draft', 'submitted']
         && incoming().total is number && incoming().total >= 0 && incoming().total <= 200;
 
       allow update: if isValidSafeKey(scoreId) && (
-        // Admin strictly approves or returns results — CANNOT change score numbers/values!
+        // Admin strictly approves or returns results — CANNOT change score numbers or breakdown values!
         (
           isAdmin()
           && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt'])
           && incoming().status in ['published', 'returned', 'locked']
           && incoming().total == existing().total
+          && incoming().values == existing().values
         ) || (
-          // Teacher edits ONLY unlocked non-published records in their assigned class
+          // Teacher edits ONLY unlocked non-published records in their assigned class with immutable identity fields
           isApprovedTeacher()
           && isTeacherForClass(existing().classId)
           && existing().status in ['draft', 'returned', 'submitted']
           && incoming().status in ['draft', 'submitted']
+          && incoming().studentId == existing().studentId
+          && incoming().classId == existing().classId
+          && incoming().sessionId == existing().sessionId
+          && incoming().termId == existing().termId
+          && incoming().subjectId == existing().subjectId
+          && incoming().teacherId == myUserDoc().linkedStaffId
           && incoming().total is number && incoming().total >= 0 && incoming().total <= 200
         )
       );
       allow delete: if isAdmin() && isValidSafeKey(scoreId);
     }
 
-    // Report Card Comments — Teacher adds comment; Admin adds principal remark/next term date
+    // Report Card Comments — Teacher adds comment for assigned class ONLY; Admin adds principal remark/next term date
     match /reportComments/{commentId} {
       allow get: if isValidSafeKey(commentId) && (
         isAdmin()
-        || isApprovedTeacher()
+        || isTeacherForClass(resource.data.classId)
         || isOwnStudentDoc(resource.data.studentId)
         || isParentOfStudent(resource.data.studentId)
       );
       allow list: if isAdmin()
-        || isApprovedTeacher()
+        || (isApprovedTeacher() && isTeacherForClass(resource.data.classId))
         || (isApprovedStudent() && resource.data.studentId == myUserDoc().linkedStudentId)
-        || (isApprovedParent() && resource.data.studentId in myUserDoc().linkedChildIds);
+        || (isApprovedParent() && (resource.data.studentId in myUserDoc().linkedChildIds || isParentOfStudent(resource.data.studentId)));
       allow create, update: if isValidSafeKey(commentId) && (
         isAdmin() || (isApprovedTeacher() && isTeacherForClass(incoming().classId))
       );
@@ -357,7 +375,13 @@ service cloud.firestore {
 
       allow update: if isValidSafeKey(annId) && (
         isAdmin()
-        || (isApprovedUser() && incoming().diff(existing()).affectedKeys().hasOnly(['readByUids']))
+        || (
+          isApprovedUser()
+          && incoming().diff(existing()).affectedKeys().hasOnly(['readByUids'])
+          && incoming().readByUids is list
+          && incoming().readByUids.hasAll(existing().readByUids)
+          && incoming().readByUids.size() <= existing().readByUids.size() + 1
+        )
         || (
           isApprovedTeacher()
           && existing().authorUid == request.auth.uid
@@ -377,7 +401,7 @@ service cloud.firestore {
         isAdmin() || isParentOfStudent(resource.data.studentId)
       );
       allow list: if isAdmin()
-        || (isApprovedParent() && resource.data.studentId in myUserDoc().linkedChildIds);
+        || (isApprovedParent() && (resource.data.studentId in myUserDoc().linkedChildIds || isParentOfStudent(resource.data.studentId)));
       allow create, update: if isAdmin() && isValidSafeKey(paymentId)
         && incoming().amountPaid is number && incoming().amountPaid > 0;
       allow delete: if isAdmin() && isValidSafeKey(paymentId);
@@ -401,7 +425,7 @@ service cloud.firestore {
         && incoming().status == 'pending';
     }
 
-    // ID Card Update Requests — Students & Teachers submit pending edits; ONLY Admin approves or rejects
+    // ID Card Update Requests — Students & Teachers submit pending edits ONLY for their own record; ONLY Admin approves or rejects
     match /idCardRequests/{requestId} {
       allow get: if isValidSafeKey(requestId) && (
         isAdmin() || (isApprovedUser() && resource.data.requesterUid == request.auth.uid)
@@ -413,6 +437,10 @@ service cloud.firestore {
         && incoming().requesterUid == request.auth.uid
         && incoming().requesterRole in ['student', 'teacher']
         && incoming().targetId is string && incoming().targetId.size() >= 1 && incoming().targetId.size() <= 128
+        && (
+          (incoming().requesterRole == 'student' && myUserDoc().role == 'student' && incoming().targetId == myUserDoc().linkedStudentId)
+          || (incoming().requesterRole == 'teacher' && myUserDoc().role == 'teacher' && incoming().targetId == myUserDoc().linkedStaffId)
+        )
         && incoming().status == 'pending'
         && incoming().currentSnapshot is map
         && incoming().proposedChanges is map;
@@ -422,6 +450,7 @@ service cloud.firestore {
           isApprovedUser()
           && existing().requesterUid == request.auth.uid
           && existing().status == 'pending'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['proposedChanges', 'currentSnapshot', 'submittedAt'])
           && incoming().requesterUid == request.auth.uid
           && incoming().requesterRole == existing().requesterRole
           && incoming().targetId == existing().targetId
@@ -430,6 +459,23 @@ service cloud.firestore {
         )
       );
       allow delete: if isAdmin() && isValidSafeKey(requestId);
+    }
+
+    // Immutable Audit Logs — records Admin actions and grade submissions; NEVER editable or deletable
+    match /auditLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidSafeKey(logId)
+        && isVerified()
+        && incoming().actorUid == request.auth.uid
+        && incoming().action is string && incoming().action.size() >= 1 && incoming().action.size() <= 100
+        && incoming().category in ['admin', 'grade', 'security', 'id_card', 'account']
+        && incoming().summary is string && incoming().summary.size() >= 1 && incoming().summary.size() <= 300
+        && incoming().createdAt is string && incoming().createdAt.size() <= 40
+        && (
+          isAdmin()
+          || (isApprovedTeacher() && incoming().category == 'grade')
+        );
+      allow update, delete: if false;
     }
   }
 }

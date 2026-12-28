@@ -34,6 +34,7 @@ import { db } from '../lib/firebase';
 import { calculateGrade, formatNigerianDate, isTermAutoLocked, todayIsoDate } from '../lib/api';
 import {
   DEFAULT_SCHOOL_SETTINGS,
+  logAuditEvent,
   makeSafeId,
   markAnnouncementRead,
   saveDocument,
@@ -195,14 +196,20 @@ export function StaffPortal({ fbUser, userAccount, onLogout, onBackHome }: Staff
       setStaff(null);
       return;
     }
-    return onSnapshot(doc(db, 'staff', userAccount.linkedStaffId), (snap) => {
-      if (snap.exists()) {
-        const data = { id: snap.id, ...snap.data() } as StaffProfile;
-        setStaff(data);
-      } else {
+    return onSnapshot(
+      doc(db, 'staff', userAccount.linkedStaffId),
+      (snap) => {
+        if (snap.exists()) {
+          const data = { id: snap.id, ...snap.data() } as StaffProfile;
+          setStaff(data);
+        } else {
+          setStaff(null);
+        }
+      },
+      () => {
         setStaff(null);
-      }
-    });
+      },
+    );
   }, [userAccount.linkedStaffId]);
 
   useEffect(() => {
@@ -499,6 +506,15 @@ export function StaffPortal({ fbUser, userAccount, onLogout, onBackHome }: Staff
       await Promise.all(
         prepared.map((item) => saveDocument<SubjectScore>('scores', item.scoreId, item.payload)),
       );
+      void logAuditEvent({
+        actorUid: fbUser.uid,
+        actorEmail: fbUser.email || undefined,
+        actorRole: 'teacher',
+        category: 'grade',
+        action: submitForApproval ? 'scores_submitted' : 'scores_saved_draft',
+        targetId: student.id,
+        summary: `${submitForApproval ? 'Submitted' : 'Saved draft'} ${prepared.length} subject score(s) for ${student.fullName} (${assignedClass.name}).`,
+      });
       if (returnToList) {
         setBatchStudentId(null);
       }
@@ -637,20 +653,29 @@ export function StaffPortal({ fbUser, userAccount, onLogout, onBackHome }: Staff
 
     setSubmittingIdReq(true);
     try {
-      const reqId = pendingIdRequest?.id || makeSafeId('idreq');
-      const payload: IdCardChangeRequest = {
-        id: reqId,
-        requesterUid: fbUser.uid,
-        requesterEmail: staff.email || userAccount.email || fbUser.email || '',
-        requesterRole: 'teacher',
-        targetId: staff.id,
-        idCode: staff.staffCode,
-        currentSnapshot,
-        proposedChanges,
-        status: 'pending',
-        submittedAt: new Date().toISOString(),
-      };
-      await saveDocument<IdCardChangeRequest>('idCardRequests', reqId, payload);
+      const nowIso = new Date().toISOString();
+      if (pendingIdRequest) {
+        await updateDocument('idCardRequests', pendingIdRequest.id, {
+          currentSnapshot,
+          proposedChanges,
+          submittedAt: nowIso,
+        });
+      } else {
+        const reqId = makeSafeId('idreq');
+        const payload: IdCardChangeRequest = {
+          id: reqId,
+          requesterUid: fbUser.uid,
+          requesterEmail: staff.email || userAccount.email || fbUser.email || '',
+          requesterRole: 'teacher',
+          targetId: staff.id,
+          idCode: staff.staffCode,
+          currentSnapshot,
+          proposedChanges,
+          status: 'pending',
+          submittedAt: nowIso,
+        };
+        await saveDocument<IdCardChangeRequest>('idCardRequests', reqId, payload);
+      }
       setEditingProfile(false);
       notify('Your ID card edits have been submitted and are pending Admin approval.');
     } catch (err) {

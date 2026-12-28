@@ -34,6 +34,7 @@ import {
   saveDocument,
   subscribeCollection,
   subscribeSchoolSettings,
+  updateDocument,
 } from '../lib/firestore';
 import type {
   AcademicSession,
@@ -134,13 +135,19 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
       setStudent(null);
       return;
     }
-    const unsubStu = onSnapshot(doc(db, 'students', studentId), (snap) => {
-      if (snap.exists()) {
-        setStudent({ id: snap.id, ...snap.data() } as StudentProfile);
-      } else {
+    const unsubStu = onSnapshot(
+      doc(db, 'students', studentId),
+      (snap) => {
+        if (snap.exists()) {
+          setStudent({ id: snap.id, ...snap.data() } as StudentProfile);
+        } else {
+          setStudent(null);
+        }
+      },
+      () => {
         setStudent(null);
-      }
-    });
+      },
+    );
     const unsubs = [
       unsubStu,
       subscribeCollection<AssignmentCheck>('assignmentChecks', setAssignments, [
@@ -361,20 +368,29 @@ export function StudentPortal({ fbUser, userAccount, onLogout, onBackHome }: Stu
 
     setSubmittingIdReq(true);
     try {
-      const reqId = pendingIdRequest?.id || makeSafeId('idreq');
-      const payload: IdCardChangeRequest = {
-        id: reqId,
-        requesterUid: fbUser.uid,
-        requesterEmail: userAccount.email || fbUser.email || '',
-        requesterRole: 'student',
-        targetId: student.id,
-        idCode: student.studentCode,
-        currentSnapshot,
-        proposedChanges,
-        status: 'pending',
-        submittedAt: new Date().toISOString(),
-      };
-      await saveDocument<IdCardChangeRequest>('idCardRequests', reqId, payload);
+      const nowIso = new Date().toISOString();
+      if (pendingIdRequest) {
+        await updateDocument('idCardRequests', pendingIdRequest.id, {
+          currentSnapshot,
+          proposedChanges,
+          submittedAt: nowIso,
+        });
+      } else {
+        const reqId = makeSafeId('idreq');
+        const payload: IdCardChangeRequest = {
+          id: reqId,
+          requesterUid: fbUser.uid,
+          requesterEmail: userAccount.email || fbUser.email || '',
+          requesterRole: 'student',
+          targetId: student.id,
+          idCode: student.studentCode,
+          currentSnapshot,
+          proposedChanges,
+          status: 'pending',
+          submittedAt: nowIso,
+        };
+        await saveDocument<IdCardChangeRequest>('idCardRequests', reqId, payload);
+      }
       setEditingProfile(false);
       setIdToast('Your ID card edits have been submitted and are pending Admin approval.');
       setTimeout(() => setIdToast(null), 5000);

@@ -270,6 +270,22 @@
         "reviewedByUid": { "type": "string", "maxLength": 128 }
       },
       "required": ["requesterUid", "requesterRole", "targetId", "status", "submittedAt"]
+    },
+    "AuditLog": {
+      "title": "Security & Grade Audit Log",
+      "description": "Append-only record of admin approvals, ID card reviews, and grade submissions/approvals.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorRole": { "type": "string", "enum": ["admin", "teacher"] },
+        "category": { "type": "string", "enum": ["admin", "grade", "security", "id_card", "account"] },
+        "action": { "type": "string", "maxLength": 100 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "category", "action", "summary", "createdAt"]
     }
   },
   "firestore": {
@@ -289,6 +305,7 @@
     "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Targeted notices and announcements" },
     "/payments/{paymentId}": { "schema": { "$ref": "#/entities/FeePayment" }, "description": "Manual fee receipts" },
     "/admissions/{admissionId}": { "schema": { "$ref": "#/entities/AdmissionEnquiry" }, "description": "Public admissions enquiries" },
-    "/idCardRequests/{requestId}": { "schema": { "$ref": "#/entities/IdCardChangeRequest" }, "description": "Pending student and teacher ID card edit requests awaiting Admin approval" }
+    "/idCardRequests/{requestId}": { "schema": { "$ref": "#/entities/IdCardChangeRequest" }, "description": "Pending student and teacher ID card edit requests awaiting Admin approval" },
+    "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable append-only audit trail for admin actions and grade changes" }
   }
 }

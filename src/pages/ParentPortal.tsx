@@ -100,12 +100,18 @@ export function ParentPortal({ fbUser, userAccount, onLogout, onBackHome }: Pare
       subscribeCollection<SchoolClass>('classes', setClasses, [limit(60)]),
       subscribeCollection<AcademicSession>('sessions', setSessions, [limit(20)]),
       subscribeCollection<Term>('terms', setTerms, [limit(60)]),
-      onSnapshot(doc(db, 'users', fbUser.uid), (snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as Partial<UserAccount>;
-          setLiveLinkedChildIds(Array.isArray(data.linkedChildIds) ? data.linkedChildIds : []);
-        }
-      }),
+      onSnapshot(
+        doc(db, 'users', fbUser.uid),
+        (snap) => {
+          if (snap.exists()) {
+            const data = snap.data() as Partial<UserAccount>;
+            setLiveLinkedChildIds(Array.isArray(data.linkedChildIds) ? data.linkedChildIds : []);
+          }
+        },
+        () => {
+          setLiveLinkedChildIds([]);
+        },
+      ),
       subscribeCollection<StudentProfile>('students', setQueryChildren, [
         where('parentUids', 'array-contains', fbUser.uid),
         limit(12),
@@ -181,13 +187,19 @@ export function ParentPortal({ fbUser, userAccount, onLogout, onBackHome }: Pare
       setTeacherCard(null);
       return;
     }
-    return onSnapshot(doc(db, 'teacherCards', teacherId), (snap) => {
-      if (snap.exists()) {
-        setTeacherCard(snap.data() as TeacherCard);
-      } else {
+    return onSnapshot(
+      doc(db, 'teacherCards', teacherId),
+      (snap) => {
+        if (snap.exists()) {
+          setTeacherCard(snap.data() as TeacherCard);
+        } else {
+          setTeacherCard(null);
+        }
+      },
+      () => {
         setTeacherCard(null);
-      }
-    });
+      },
+    );
   }, [activeClass?.classTeacherId]);
 
   useEffect(() => {

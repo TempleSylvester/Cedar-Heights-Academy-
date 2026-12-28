@@ -51,6 +51,7 @@ import {
   ensureInitialSchoolStructure,
   getStudentClassDisplay,
   inferSectionFromClassLabel,
+  logAuditEvent,
   makeSafeId,
   matchClassByLabel,
   saveDocument,
@@ -516,7 +517,12 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
         const enteredClass = acc.desiredClassLabel?.trim() || '';
         const matchedClass = matchClassByLabel(enteredClass, sortedClasses);
         const stuId = makeSafeId('stu');
-        const stuCode = `CH-${new Date().getFullYear()}-${String(students.length + 1).padStart(3, '0')}`;
+        const year = new Date().getFullYear();
+        const maxStuNum = students.reduce((max, s) => {
+          const m = s.studentCode?.match(new RegExp(`^CH-${year}-(\\d+)$`));
+          return m ? Math.max(max, Number(m[1])) : max;
+        }, 0);
+        const stuCode = `CH-${year}-${String(maxStuNum + 1).padStart(3, '0')}`;
         const studentDoc: StudentProfile = {
           id: stuId,
           studentCode: stuCode,
@@ -554,7 +560,11 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
 
       if (acc.role === 'teacher' && !acc.linkedStaffId) {
         const stfId = makeSafeId('stf');
-        const stfCode = `STF-${String(staffList.length + 1).padStart(3, '0')}`;
+        const maxStfNum = staffList.reduce((max, s) => {
+          const m = s.staffCode?.match(/^STF-(\d+)$/);
+          return m ? Math.max(max, Number(m[1])) : max;
+        }, 0);
+        const stfCode = `STF-${String(maxStfNum + 1).padStart(3, '0')}`;
         await saveDocument<StaffProfile>('staff', stfId, {
           id: stfId,
           staffCode: stfCode,
@@ -585,6 +595,15 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
       }
 
       await updateDocument('users', acc.uid, updates);
+      void logAuditEvent({
+        actorUid: fbUser.uid,
+        actorEmail: fbUser.email || undefined,
+        actorRole: 'admin',
+        category: 'account',
+        action: 'account_approved',
+        targetId: acc.uid,
+        summary: `Approved ${acc.role} account for ${acc.fullName} (${acc.email}).`,
+      });
       notify(`${acc.fullName}'s account has been approved!`);
     } catch (err) {
       showErr(err);
@@ -596,6 +615,15 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
       await updateDocument('users', acc.uid, {
         approvalStatus: 'declined',
         updatedAt: new Date().toISOString(),
+      });
+      void logAuditEvent({
+        actorUid: fbUser.uid,
+        actorEmail: fbUser.email || undefined,
+        actorRole: 'admin',
+        category: 'account',
+        action: 'account_declined',
+        targetId: acc.uid,
+        summary: `Declined ${acc.role} account request for ${acc.fullName} (${acc.email}).`,
       });
       notify(`${acc.fullName}'s account request was declined.`);
     } catch (err) {
@@ -684,6 +712,15 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
 
       const displayName =
         ch.fullName || req.currentSnapshot.fullName || req.requesterEmail || 'User';
+      void logAuditEvent({
+        actorUid: fbUser.uid,
+        actorEmail: fbUser.email || undefined,
+        actorRole: 'admin',
+        category: 'id_card',
+        action: 'id_card_approved',
+        targetId: req.id,
+        summary: `Approved ${req.requesterRole} ID card update for ${displayName}.`,
+      });
       notify(`${displayName}'s ID card update has been approved and is now live.`);
     } catch (err) {
       showErr(err);
@@ -709,6 +746,15 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
       });
       const displayName =
         req.currentSnapshot.fullName || req.proposedChanges.fullName || req.requesterEmail || 'User';
+      void logAuditEvent({
+        actorUid: fbUser.uid,
+        actorEmail: fbUser.email || undefined,
+        actorRole: 'admin',
+        category: 'id_card',
+        action: 'id_card_rejected',
+        targetId: req.id,
+        summary: `Rejected ${req.requesterRole} ID card update for ${displayName}.`,
+      });
       notify(`${displayName}'s ID card update request was rejected.`);
     } catch (err) {
       showErr(err);
@@ -723,7 +769,12 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
     try {
       const cls = sortedClasses.find((c) => c.id === newStudent.currentClassId);
       const stuId = makeSafeId('stu');
-      const stuCode = `CH-${new Date().getFullYear()}-${String(students.length + 1).padStart(3, '0')}`;
+      const year = new Date().getFullYear();
+      const maxStuNum = students.reduce((max, s) => {
+        const m = s.studentCode?.match(new RegExp(`^CH-${year}-(\\d+)$`));
+        return m ? Math.max(max, Number(m[1])) : max;
+      }, 0);
+      const stuCode = `CH-${year}-${String(maxStuNum + 1).padStart(3, '0')}`;
       await saveDocument<StudentProfile>('students', stuId, {
         id: stuId,
         studentCode: stuCode,
@@ -968,6 +1019,15 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
         adminNote: note,
         updatedAt: new Date().toISOString(),
       });
+      void logAuditEvent({
+        actorUid: fbUser.uid,
+        actorEmail: fbUser.email || undefined,
+        actorRole: 'admin',
+        category: 'grade',
+        action: 'score_returned',
+        targetId: sc.id,
+        summary: `Returned ${sc.subjectName} score for ${sc.studentName} (${sc.className}).`,
+      });
       setReturnNotes((prev) => ({ ...prev, [sc.id]: '' }));
       notify(`Sent ${sc.subjectName} for ${sc.studentName} back to teacher.`);
     } catch (err) {
@@ -995,6 +1055,15 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
           }),
         ),
       );
+      void logAuditEvent({
+        actorUid: fbUser.uid,
+        actorEmail: fbUser.email || undefined,
+        actorRole: 'admin',
+        category: 'grade',
+        action: 'student_scores_published',
+        targetId: studentScores[0]?.studentId,
+        summary: `Published ${studentScores.length} subject score(s) for ${studentName}.`,
+      });
       setResultStudentId(null);
       setStudentFeedbackNote('');
       if (remainingStudentsInClass <= 1) {
@@ -1031,6 +1100,15 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
           }),
         ),
       );
+      void logAuditEvent({
+        actorUid: fbUser.uid,
+        actorEmail: fbUser.email || undefined,
+        actorRole: 'admin',
+        category: 'grade',
+        action: 'student_scores_returned',
+        targetId: studentScores[0]?.studentId,
+        summary: `Returned ${studentScores.length} subject score(s) for ${studentName}.`,
+      });
       setResultStudentId(null);
       setStudentFeedbackNote('');
       if (remainingStudentsInClass <= 1) {
@@ -1059,6 +1137,14 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
           }),
         ),
       );
+      void logAuditEvent({
+        actorUid: fbUser.uid,
+        actorEmail: fbUser.email || undefined,
+        actorRole: 'admin',
+        category: 'grade',
+        action: 'batch_scores_published',
+        summary: `Batch-published ${targets.length} subject score(s) across ${classIds.length} class(es).`,
+      });
       setBatchApproveConfirmClassId(null);
       setSelectedResultClassIds((prev) => prev.filter((id) => !classIds.includes(id)));
       if (resultClassId && classIds.includes(resultClassId)) {
@@ -1198,17 +1284,21 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
 
   async function handleAddAssessment() {
     if (!newAssessment.label.trim()) return;
-    const maxScore = Math.max(1, Number(newAssessment.maxScore) || 20);
-    const entry: AssessmentConfig = {
-      id: `a-${Date.now().toString(36)}`,
-      label: newAssessment.label.trim(),
-      maxScore,
-    };
-    const updated = [...settingsDraft.assessments, entry];
-    setSettingsDraft({ ...settingsDraft, assessments: updated });
-    await updateDocument('settings', 'school', { assessments: updated });
-    setNewAssessment({ label: '', maxScore: '20' });
-    notify('Added assessment column across portals.');
+    try {
+      const maxScore = Math.max(1, Math.min(100, Number(newAssessment.maxScore) || 20));
+      const entry: AssessmentConfig = {
+        id: `a-${Date.now().toString(36)}`,
+        label: newAssessment.label.trim(),
+        maxScore,
+      };
+      const updated = [...settingsDraft.assessments, entry];
+      setSettingsDraft({ ...settingsDraft, assessments: updated });
+      await updateDocument('settings', 'school', { assessments: updated });
+      setNewAssessment({ label: '', maxScore: '20' });
+      notify('Added assessment column across portals.');
+    } catch (err) {
+      showErr(err);
+    }
   }
 
   function handleUpdateAssessmentField(id: string, field: 'label' | 'maxScore', value: string) {
@@ -1242,19 +1332,27 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
       showErr('Each assessment needs a name and a mark between 1 and 100.');
       return;
     }
-    setSettingsDraft({ ...settingsDraft, assessments: sanitized });
-    await updateDocument('settings', 'school', {
-      assessments: sanitized,
-      updatedAt: new Date().toISOString(),
-    });
-    notify('Grading assessment values updated across all portals.');
+    try {
+      setSettingsDraft({ ...settingsDraft, assessments: sanitized });
+      await updateDocument('settings', 'school', {
+        assessments: sanitized,
+        updatedAt: new Date().toISOString(),
+      });
+      notify('Grading assessment values updated across all portals.');
+    } catch (err) {
+      showErr(err);
+    }
   }
 
   async function handleRemoveAssessment(id: string) {
     if (settingsDraft.assessments.length <= 1) return;
-    const updated = settingsDraft.assessments.filter((a) => a.id !== id);
-    setSettingsDraft({ ...settingsDraft, assessments: updated });
-    await updateDocument('settings', 'school', { assessments: updated });
+    try {
+      const updated = settingsDraft.assessments.filter((a) => a.id !== id);
+      setSettingsDraft({ ...settingsDraft, assessments: updated });
+      await updateDocument('settings', 'school', { assessments: updated });
+    } catch (err) {
+      showErr(err);
+    }
   }
 
   async function handleAddBackupAdmin(e: FormEvent) {
@@ -3253,13 +3351,17 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
                 disabled={!editingSecurity || securityInfo?.passcodeEnvOverride}
                 value={passcodeForm.newPasscode}
                 onChange={(e) => setPasscodeForm({ ...passcodeForm, newPasscode: e.target.value })}
-                placeholder="New passcode (min 6 characters)"
+                placeholder="New passcode (min 8 characters)"
                 className="w-full px-3.5 py-2 text-sm rounded-xl bg-[#0D0620] border border-[#2F1D63] text-white disabled:opacity-50"
               />
               <button
                 type="button"
                 disabled={!editingSecurity || securityInfo?.passcodeEnvOverride}
                 onClick={async () => {
+                  if (passcodeForm.newPasscode.trim().length < 8) {
+                    showErr('New passcode must be at least 8 characters.');
+                    return;
+                  }
                   try {
                     const idToken = await auth.currentUser?.getIdToken().catch(() => '');
                     await apiRequest('/api/security/passcode/change', {
@@ -3269,7 +3371,7 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
                     });
                     setPasscodeForm({ currentPasscode: '', newPasscode: '' });
                     await loadSecuritySettings();
-                    notify('Passcode updated and all remembered devices were revoked.');
+                    notify('Passcode updated. All other sessions and remembered devices were revoked.');
                   } catch (err) {
                     showErr(err);
                   }
@@ -3300,6 +3402,7 @@ export function AdminPortal({ fbUser, onLogout, onBackHome }: AdminPortalProps) 
                           headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
                           body: JSON.stringify({ email: recoveryEmailDraft }),
                         });
+                        await loadSecuritySettings();
                         notify('Recovery email saved.');
                       } catch (err) {
                         showErr(err);

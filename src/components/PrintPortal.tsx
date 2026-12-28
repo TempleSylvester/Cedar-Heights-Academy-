@@ -52,5 +52,5 @@ export function triggerPrint(suggestedTitle?: string) {
   window.print();
 
   // Fallback cleanup for browsers that do not reliably fire afterprint
-  setTimeout(restore, 1500);
+  setTimeout(restore, 10000);
 }

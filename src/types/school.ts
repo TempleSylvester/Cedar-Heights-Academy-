@@ -334,6 +334,24 @@ export interface AdminSecurityInfo {
     expiresAt: string;
     isCurrent: boolean;
   }>;
+  auditLog?: Array<{
+    at: string;
+    action: string;
+    actorEmail: string;
+    detail?: string;
+  }>;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  actorUid: string;
+  actorEmail?: string;
+  actorRole: 'admin' | 'teacher';
+  category: 'admin' | 'grade' | 'security' | 'id_card' | 'account';
+  action: string;
+  targetId?: string;
+  summary: string;
+  createdAt: string;
 }
 
 export interface IdCardUpdateFields {

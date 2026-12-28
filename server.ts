@@ -31,12 +31,23 @@ const TRUSTED_DEVICE_COOKIE_NAME = 'cha_admin_trusted';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const TRUSTED_DEVICE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const COOKIE_SIGNING_KEY =
-  process.env.SESSION_SIGNING_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
-const MAX_IMAGE_BYTES = 2 * 1024 * 60 * 1024; // 2 MB strict cap
+  process.env.SESSION_SECRET?.trim() ||
+  process.env.SESSION_SIGNING_SECRET?.trim() ||
+  crypto.randomBytes(32).toString('hex');
+const IS_PROD = process.env.NODE_ENV === 'production';
+const COOKIE_SAMESITE_ATTR = IS_PROD ? 'SameSite=Strict' : 'SameSite=None; Partitioned';
+const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB strict cap
 const MAX_PASSCODE_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
 const PRIMARY_ADMIN_EMAIL = (process.env.PRIMARY_ADMIN_EMAIL || 'templesylvester4all@gmail.com').trim().toLowerCase();
-const DEFAULT_INITIAL_PASSCODE = 'Cedarheights';
+const MAX_AUDIT_ENTRIES = 200;
+
+interface SecurityAuditEntry {
+  at: string;
+  action: string;
+  actorEmail: string;
+  detail?: string;
+}
 
 interface BackupAdminRecord {
   email: string;
@@ -80,6 +91,7 @@ interface SecurityStore {
   resetTokenHash?: string;
   resetTokenSalt?: string;
   resetTokenExpiresAt?: number;
+  auditLog?: SecurityAuditEntry[];
 }
 
 function hashSecret(value: string, existingSalt?: string): { hash: string; salt: string } {
@@ -128,16 +140,16 @@ function loadSecurityStore(): SecurityStore {
       // fall through to recreate clean store
     }
   }
-  const initial = hashSecret(DEFAULT_INITIAL_PASSCODE);
   const store: SecurityStore = {
-    passcodeHash: initial.hash,
-    passcodeSalt: initial.salt,
+    passcodeHash: '',
+    passcodeSalt: '',
     passcodeVersion: 1,
     recoveryEmail: PRIMARY_ADMIN_EMAIL,
     backupAdmins: [],
     sessions: {},
     trustedDevices: {},
     failedPasscodes: {},
+    auditLog: [],
   };
   saveSecurityStore(store);
   return store;
@@ -150,6 +162,26 @@ function saveSecurityStore(store: SecurityStore) {
 }
 
 const securityStore = loadSecurityStore();
+
+function recordSecurityAudit(action: string, actorEmail: string, detail?: string) {
+  if (!Array.isArray(securityStore.auditLog)) {
+    securityStore.auditLog = [];
+  }
+  securityStore.auditLog.unshift({
+    at: new Date().toISOString(),
+    action: sanitizeText(action, 80),
+    actorEmail: sanitizeText(actorEmail, 160).toLowerCase(),
+    ...(detail ? { detail: sanitizeText(detail, 240) } : {}),
+  });
+  if (securityStore.auditLog.length > MAX_AUDIT_ENTRIES) {
+    securityStore.auditLog.length = MAX_AUDIT_ENTRIES;
+  }
+}
+
+function needsPasscodeSetup(): boolean {
+  if (process.env.ADMIN_PASSCODE?.trim()) return false;
+  return !securityStore.passcodeHash || !securityStore.passcodeSalt;
+}
 
 function isAuthorizedAdminEmail(email: string): boolean {
   const lower = email.trim().toLowerCase();
@@ -165,6 +197,7 @@ function verifyAdminPasscodeValue(candidate: string): boolean {
     if (a.length !== b.length) return false;
     return crypto.timingSafeEqual(a, b);
   }
+  if (!securityStore.passcodeHash || !securityStore.passcodeSalt) return false;
   return verifySecret(candidate, securityStore.passcodeHash, securityStore.passcodeSalt);
 }
 
@@ -213,14 +246,14 @@ function emitSessionCookie(res: Response, rawToken: string) {
   const maxAgeSec = Math.floor(SESSION_TTL_MS / 1000);
   res.append(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${maxAgeSec}`,
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}; Path=/; HttpOnly; Secure; ${COOKIE_SAMESITE_ATTR}; Max-Age=${maxAgeSec}`,
   );
 }
 
 function clearSessionCookie(res: Response) {
   res.append(
     'Set-Cookie',
-    `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`,
+    `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; Secure; ${COOKIE_SAMESITE_ATTR}; Max-Age=0`,
   );
 }
 
@@ -229,14 +262,14 @@ function emitTrustedDeviceCookie(res: Response, rawToken: string) {
   const signedVal = signCookieValue(rawToken);
   res.append(
     'Set-Cookie',
-    `${TRUSTED_DEVICE_COOKIE_NAME}=${encodeURIComponent(signedVal)}; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=${maxAgeSec}`,
+    `${TRUSTED_DEVICE_COOKIE_NAME}=${encodeURIComponent(signedVal)}; Path=/; HttpOnly; Secure; ${COOKIE_SAMESITE_ATTR}; Max-Age=${maxAgeSec}`,
   );
 }
 
 function clearTrustedDeviceCookie(res: Response) {
   res.append(
     'Set-Cookie',
-    `${TRUSTED_DEVICE_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=0`,
+    `${TRUSTED_DEVICE_COOKIE_NAME}=; Path=/; HttpOnly; Secure; ${COOKIE_SAMESITE_ATTR}; Max-Age=0`,
   );
 }
 
@@ -422,12 +455,33 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
-  // Hardened security headers (iframe-friendly for preview)
+  // Hardened security headers (CSP + clickjacking guard; allows AI Studio iframe only in dev)
+  const frameAncestors = IS_PROD
+    ? "frame-ancestors 'none'"
+    : "frame-ancestors 'self' https://aistudio.google.com https://*.google.com https://*.run.app";
+  const cspDirectives = [
+    "default-src 'self'",
+    `script-src 'self' ${IS_PROD ? '' : "'unsafe-inline' 'unsafe-eval' "}https://apis.google.com https://www.gstatic.com https://*.firebaseapp.com`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob: https:",
+    `connect-src 'self' ${IS_PROD ? '' : 'ws: wss: '}https://*.googleapis.com wss://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebaseapp.com https://*.google.com https://*.gstatic.com`,
+    "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://apis.google.com https://*.google.com",
+    "worker-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    frameAncestors,
+  ].join('; ');
+
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
-    res.setHeader('X-XSS-Protection', '1; mode=block');
+    res.setHeader('Content-Security-Policy', cspDirectives);
+    if (IS_PROD) {
+      res.setHeader('X-Frame-Options', 'DENY');
+    }
     if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
       res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
@@ -435,8 +489,10 @@ async function startServer() {
   });
 
   app.use(cookieParser());
-  // Allow 3.2mb raw JSON strictly for base64-encoded 2MB photo uploads
-  app.use(express.json({ limit: '3.2mb' }));
+  // Dedicated larger body limit strictly for base64-encoded 2MB photo uploads
+  app.use('/api/uploads/photo', express.json({ limit: '3.2mb' }));
+  // Tight 64 KB limit for all other API JSON endpoints
+  app.use(express.json({ limit: '64kb' }));
   app.use('/api', rateLimit('api', 180, 60 * 1000));
   app.use('/api', csrfCheck);
 
@@ -459,6 +515,7 @@ async function startServer() {
       email: sess.email,
       role: sess.role,
       adminUnlocked: sess.adminUnlocked,
+      passcodeSetupRequired: sess.role === 'admin' ? needsPasscodeSetup() : false,
       expiresAt: new Date(sess.expiresAt).toISOString(),
     });
   });
@@ -514,6 +571,12 @@ async function startServer() {
       expiresAt: now + SESSION_TTL_MS,
     };
     securityStore.sessions[tokenHash] = record;
+    if (requestedRole === 'admin') {
+      recordSecurityAudit(
+        trustedDeviceUsed ? 'admin_signin_trusted_device' : 'admin_signin_google',
+        verified.email,
+      );
+    }
     saveSecurityStore(securityStore);
     emitSessionCookie(res, rawToken);
 
@@ -522,6 +585,7 @@ async function startServer() {
       role: record.role,
       adminUnlocked: record.adminUnlocked,
       trustedDeviceUsed,
+      passcodeSetupRequired: requestedRole === 'admin' ? needsPasscodeSetup() : false,
       expiresAt: new Date(record.expiresAt).toISOString(),
     });
   });
@@ -545,15 +609,95 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  // First-run Admin Passcode Setup (only when no passcode or ADMIN_PASSCODE env override exists)
+  app.post('/api/admin-security/setup-passcode', rateLimit('passcode-setup', 10, 60 * 1000), async (req, res) => {
+    const verified = await verifyFirebaseBearer(req);
+    if (!verified || !verified.emailVerified || !isAuthorizedAdminEmail(verified.email)) {
+      res.status(403).json({ error: 'Authorized administrator sign-in required.' });
+      return;
+    }
+    if (!needsPasscodeSetup()) {
+      res.status(409).json({ error: 'Admin passcode is already configured.' });
+      return;
+    }
+    const newPass = typeof req.body?.newPasscode === 'string' ? req.body.newPasscode.trim() : '';
+    if (newPass.length < 8 || newPass.length > 64) {
+      res.status(400).json({ error: 'Passcode must be between 8 and 64 characters.' });
+      return;
+    }
+
+    const hashed = hashSecret(newPass);
+    const now = Date.now();
+    securityStore.passcodeHash = hashed.hash;
+    securityStore.passcodeSalt = hashed.salt;
+    securityStore.passcodeVersion = (securityStore.passcodeVersion || 1) + 1;
+    securityStore.trustedDevices = {};
+
+    // Rotate caller session token upon elevation
+    const existingSess = getSessionFromReq(req);
+    if (existingSess) delete securityStore.sessions[existingSess.tokenHash];
+    const rawToken = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = sha256(rawToken);
+    const targetSess: SessionRecord = {
+      tokenHash,
+      uid: verified.uid,
+      email: verified.email,
+      role: 'admin',
+      adminUnlocked: true,
+      createdAt: now,
+      expiresAt: now + SESSION_TTL_MS,
+    };
+    securityStore.sessions[tokenHash] = targetSess;
+    emitSessionCookie(res, rawToken);
+
+    const rememberDevice = req.body?.rememberDevice === true;
+    if (rememberDevice) {
+      const rawTrusted = crypto.randomBytes(32).toString('base64url');
+      const trustedHash = sha256(rawTrusted);
+      securityStore.trustedDevices[trustedHash] = {
+        id: crypto.randomUUID(),
+        tokenHash: trustedHash,
+        uid: verified.uid,
+        email: verified.email,
+        deviceLabel: summarizeDevice(req.headers['user-agent']),
+        passcodeVersion: securityStore.passcodeVersion,
+        createdAt: now,
+        lastUsedAt: now,
+        expiresAt: now + TRUSTED_DEVICE_TTL_MS,
+      };
+      emitTrustedDeviceCookie(res, rawTrusted);
+    }
+
+    recordSecurityAudit('admin_passcode_initialized', verified.email);
+    saveSecurityStore(securityStore);
+    res.json({
+      ok: true,
+      adminUnlocked: true,
+      expiresAt: new Date(targetSess.expiresAt).toISOString(),
+    });
+  });
+
   // Layer 2 Admin Passcode Verification with Brute-Force Protection
   app.post('/api/admin-security/verify-passcode', rateLimit('passcode', 15, 60 * 1000), async (req, res) => {
     const verified = await verifyFirebaseBearer(req);
     const sess = getSessionFromReq(req);
+    if (verified && sess && (verified.uid !== sess.uid || verified.email !== sess.email)) {
+      res.status(403).json({ error: 'Session mismatch. Please sign in again.' });
+      return;
+    }
     const email = verified?.email || sess?.email;
     const uid = verified?.uid || sess?.uid;
 
     if (!email || !uid || !isAuthorizedAdminEmail(email)) {
       res.status(403).json({ error: 'Unable to continue.' });
+      return;
+    }
+
+    if (needsPasscodeSetup()) {
+      res.status(409).json({
+        error: 'Initial admin passcode setup is required.',
+        passcodeSetupRequired: true,
+      });
       return;
     }
 
@@ -578,6 +722,7 @@ async function startServer() {
         attempt.lockedUntil = now + LOCKOUT_DURATION_MS;
         attempt.count = 0;
         securityStore.failedPasscodes[attemptKey] = attempt;
+        recordSecurityAudit('admin_passcode_lockout', email);
         saveSecurityStore(securityStore);
         res.status(429).json({
           error: 'Too many attempts. Please try again later.',
@@ -586,6 +731,7 @@ async function startServer() {
         return;
       }
       securityStore.failedPasscodes[attemptKey] = attempt;
+      recordSecurityAudit('admin_passcode_failed', email, `attempt=${attempt.count}`);
       saveSecurityStore(securityStore);
       res.status(401).json({
         error: 'Incorrect details. Please try again.',
@@ -593,28 +739,24 @@ async function startServer() {
       return;
     }
 
-    // Success — reset failed attempts and unlock Admin session
+    // Success — reset failed attempts and ALWAYS rotate session token on privilege elevation
     delete securityStore.failedPasscodes[attemptKey];
-    let targetSess = sess;
-    if (!targetSess || targetSess.uid !== uid || targetSess.role !== 'admin') {
-      const rawToken = crypto.randomBytes(32).toString('base64url');
-      const tokenHash = sha256(rawToken);
-      targetSess = {
-        tokenHash,
-        uid,
-        email,
-        role: 'admin',
-        adminUnlocked: true,
-        createdAt: now,
-        expiresAt: now + SESSION_TTL_MS,
-      };
-      securityStore.sessions[tokenHash] = targetSess;
-      emitSessionCookie(res, rawToken);
-    } else {
-      targetSess.adminUnlocked = true;
-      targetSess.expiresAt = now + SESSION_TTL_MS;
-      securityStore.sessions[targetSess.tokenHash] = targetSess;
+    if (sess) {
+      delete securityStore.sessions[sess.tokenHash];
     }
+    const rawToken = crypto.randomBytes(32).toString('base64url');
+    const tokenHash = sha256(rawToken);
+    const targetSess: SessionRecord = {
+      tokenHash,
+      uid,
+      email,
+      role: 'admin',
+      adminUnlocked: true,
+      createdAt: now,
+      expiresAt: now + SESSION_TTL_MS,
+    };
+    securityStore.sessions[tokenHash] = targetSess;
+    emitSessionCookie(res, rawToken);
 
     // Handle optional 30-day Admin-only "Remember this device" trusted cookie
     const rememberDevice = req.body?.rememberDevice === true;
@@ -642,6 +784,11 @@ async function startServer() {
       clearTrustedDeviceCookie(res);
     }
 
+    recordSecurityAudit(
+      'admin_unlocked',
+      email,
+      rememberDevice ? 'remember_device=true' : 'remember_device=false',
+    );
     saveSecurityStore(securityStore);
 
     res.json({
@@ -652,10 +799,14 @@ async function startServer() {
     });
   });
 
-  // Require unlocked Admin session helper
+  // Require unlocked Admin session helper (prevents credential mixing between cookie & bearer token)
   async function requireUnlockedAdmin(req: Request, res: Response): Promise<SessionRecord | null> {
     const sess = getSessionFromReq(req);
     const verified = await verifyFirebaseBearer(req);
+    if (verified && sess && (verified.uid !== sess.uid || verified.email !== sess.email)) {
+      res.status(403).json({ error: 'Session mismatch. Please sign in again.' });
+      return null;
+    }
     const email = verified?.email || sess?.email;
     if (!sess || sess.role !== 'admin' || !sess.adminUnlocked || !email || !isAuthorizedAdminEmail(email)) {
       res.status(403).json({ error: 'Administrator verification required.' });
@@ -694,11 +845,12 @@ async function startServer() {
         addedAt: b.addedAt,
       })),
       trustedDevices,
+      auditLog: (securityStore.auditLog || []).slice(0, 50),
       sessionExpiresAt: new Date(sess.expiresAt).toISOString(),
     });
   });
 
-  // Change Admin passcode (automatically revokes ALL remembered Admin devices!)
+  // Change Admin passcode (automatically revokes ALL other Admin sessions and ALL remembered devices!)
   app.post('/api/security/passcode/change', async (req, res) => {
     const sess = await requireUnlockedAdmin(req, res);
     if (!sess) return;
@@ -712,20 +864,38 @@ async function startServer() {
       res.status(401).json({ error: 'Current passcode is incorrect.' });
       return;
     }
-    if (nextPass.length < 6 || nextPass.length > 64) {
-      res.status(400).json({ error: 'New passcode must be between 6 and 64 characters.' });
+    if (nextPass.length < 8 || nextPass.length > 64) {
+      res.status(400).json({ error: 'New passcode must be between 8 and 64 characters.' });
       return;
     }
     const hashed = hashSecret(nextPass);
+    const now = Date.now();
     securityStore.passcodeHash = hashed.hash;
     securityStore.passcodeSalt = hashed.salt;
     securityStore.passcodeVersion = (securityStore.passcodeVersion || 1) + 1;
     securityStore.trustedDevices = {};
+    // Revoke all other active Admin sessions and rotate caller session
+    for (const [hash, rec] of Object.entries(securityStore.sessions)) {
+      if (rec.role === 'admin') delete securityStore.sessions[hash];
+    }
+    const rawToken = crypto.randomBytes(32).toString('base64url');
+    const newHash = sha256(rawToken);
+    securityStore.sessions[newHash] = {
+      tokenHash: newHash,
+      uid: sess.uid,
+      email: sess.email,
+      role: 'admin',
+      adminUnlocked: true,
+      createdAt: now,
+      expiresAt: now + SESSION_TTL_MS,
+    };
+    recordSecurityAudit('admin_passcode_changed', sess.email);
     saveSecurityStore(securityStore);
+    emitSessionCookie(res, rawToken);
     clearTrustedDeviceCookie(res);
     res.json({
       ok: true,
-      message: 'Admin passcode updated and all remembered devices have been revoked.',
+      message: 'Admin passcode updated. All other sessions and remembered devices have been revoked.',
     });
   });
 
@@ -749,6 +919,7 @@ async function startServer() {
       res.status(404).json({ error: 'Trusted device not found.' });
       return;
     }
+    recordSecurityAudit('trusted_device_revoked', sess.email, targetId);
     saveSecurityStore(securityStore);
     if (removedCurrent) clearTrustedDeviceCookie(res);
     res.json({ ok: true, revokedCurrent: removedCurrent });
@@ -759,6 +930,7 @@ async function startServer() {
     const sess = await requireUnlockedAdmin(req, res);
     if (!sess) return;
     securityStore.trustedDevices = {};
+    recordSecurityAudit('trusted_devices_revoked_all', sess.email);
     saveSecurityStore(securityStore);
     clearTrustedDeviceCookie(res);
     res.json({ ok: true, message: 'All remembered admin devices have been revoked.' });
@@ -774,6 +946,7 @@ async function startServer() {
       return;
     }
     securityStore.recoveryEmail = email;
+    recordSecurityAudit('recovery_email_updated', sess.email, email);
     saveSecurityStore(securityStore);
     res.json({ ok: true, recoveryEmail: email });
   });
@@ -801,6 +974,7 @@ async function startServer() {
       addedAt: new Date().toISOString(),
       addedBy: sess.email,
     });
+    recordSecurityAudit('backup_admin_added', sess.email, `${email} (${role})`);
     saveSecurityStore(securityStore);
     res.json({ ok: true, backupAdmins: securityStore.backupAdmins });
   });
@@ -817,6 +991,7 @@ async function startServer() {
     for (const [k, d] of Object.entries(securityStore.trustedDevices)) {
       if (d.email.toLowerCase() === targetEmail) delete securityStore.trustedDevices[k];
     }
+    recordSecurityAudit('backup_admin_removed', sess.email, targetEmail);
     saveSecurityStore(securityStore);
     res.json({ ok: true, backupAdmins: securityStore.backupAdmins });
   });
@@ -857,6 +1032,10 @@ async function startServer() {
   app.post('/api/uploads/photo', rateLimit('upload', 15, 60 * 1000), async (req, res) => {
     const verified = await verifyFirebaseBearer(req);
     const sess = getSessionFromReq(req);
+    if (verified && sess && verified.uid !== sess.uid) {
+      res.status(403).json({ error: 'Session mismatch. Please sign in again.' });
+      return;
+    }
     if (!verified && !sess) {
       res.status(401).json({ error: 'Please sign in before uploading a photo.' });
       return;
